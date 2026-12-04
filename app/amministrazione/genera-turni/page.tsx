@@ -316,7 +316,7 @@ export default function GenerateShifts(){
         else if(monthlyFedericoEnabled&&federicoUser&&federicoWeekendCount<1&&index===1){specialWeekendUsers.set(friday,federicoUser);federicoWeekendCount++;}
       });
       const hasOnCallPreviousWeekend=(uid:string,friday:string)=>{
-        const priorFriday=daysBefore(friday,7),priorSaturday=iso(Number(priorFriday.slice(0,4)),Number(priorFriday.slice(5,7))-1,Number(priorFriday.slice(8,10))+1);
+        const priorFriday=daysBefore(friday,7),priorSaturday=daysBefore(friday,6);
         return allAssignments().concat((priorOnCall||[]) as any[]).some(a=>a.user_id===uid&&[priorFriday,priorSaturday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
       };
       const addWeekendPair=(u:User,date:string)=>{
@@ -377,10 +377,10 @@ export default function GenerateShifts(){
           const friday=dow===5?date:daysBefore(date,1);
           const specialUser=specialWeekendUsers.get(friday)||null;
           const fridayAssigned=allAssignments().find(a=>a.shift_date===friday&&["RG","RN"].includes(a.short_name));
-          const excluded=dow===6&&!specialUser?fridayAssigned?.user_id||null:null;
-          const target=specialUser||(dow===6&&fridayAssigned?users.find(u=>u.id===fridayAssigned.user_id)||null:chooseWeekendUser(date,excluded));
+          const dateAssigned=allAssignments().find(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
+          const target=specialUser||(dateAssigned?users.find(u=>u.id===dateAssigned.user_id)||null:chooseWeekendUser(date,dow===6?fridayAssigned?.user_id||null:null));
           if(!target)conflict(date,"Reperibilità weekend RG+RN non assegnabile: nessun medico eleggibile");
-          else if(!specialUser&&hasOnCallPreviousWeekend(target.id,friday))conflict(date,target.username+": reperibilità già assegnata nel weekend precedente");
+          else if(hasOnCallPreviousWeekend(target.id,friday))conflict(date,target.username+": reperibilità già assegnata nel weekend precedente");
           else addWeekendPair(target,date);
         }
         const required:string[]=weekend?[]:["M1","M2","M3"];
