@@ -668,7 +668,8 @@ export default function GenerateShifts(){
       }
       added.splice(0,added.length,...bestAssignments);
       conflicts.clear();for(const [date,msgs] of bestConflictEntries)conflicts.set(date,msgs);
-      if(added.length){const {error:e}=await s.from("calendar_shifts").insert(added);if(e)throw e;}
+      const rowsToInsert=[...preservedFrozenDrafts,...added];
+      if(rowsToInsert.length){const {error:e}=await s.from("calendar_shifts").insert(rowsToInsert);if(e)throw e;}
       for(const a of allAssignments()){if(a.source!=="automatic"&&a.status!=="draft")continue;const vacHit=((vac||[]) as any[]).find(v=>v.user_id===a.user_id&&v.start_date<=a.shift_date&&v.end_date>=a.shift_date);const reqHit=((req||[]) as any[]).find(r=>r.user_id===a.user_id&&r.request_date===a.shift_date&&requestBlocksCode(r,a.short_name));const username=users.find(u=>u.id===a.user_id)?.username||"Utente";if(vacHit)conflict(a.shift_date,`${username}: ferie`);if(reqHit)conflict(a.shift_date,`${username}: desiderata`);}
       for(const employee of users.filter(u=>u.employment_role!=="gettonista")){
         const missing=targetHours(employee)-currentHours(employee.id);
