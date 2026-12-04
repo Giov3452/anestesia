@@ -10,6 +10,8 @@ import {italianNationalHolidayName,monthNames,theoreticalMonthlyHours} from "@/l
 
 type User={id:string;username:string;email:string;role:string;employment_role:string;service:string};
 type Shift={user_id:string;short_name:string;shift_date:string;duration_minutes:number};
+type Vacation={user_id:string;start_date:string;end_date:string};
+const vacationDaysInMonth=(items:Vacation[],userId:string,year:number,month:number)=>{const monthStart=new Date(year,month,1),monthEnd=new Date(year,month+1,0);return items.filter(v=>v.user_id===userId).reduce((total,v)=>{const start=new Date(v.start_date+"T12:00:00"),end=new Date(v.end_date+"T12:00:00");const from=start>monthStart?start:monthStart,to=end<monthEnd?end:monthEnd;if(from>to)return total;return total+Math.floor((to.getTime()-from.getTime())/86400000)+1},0)};
 
 const SALMON="#f7c9c1", OCRA="#e7c56a", GREEN="#c8e6c9", YELLOW="#fff3b0", BLUE="#cfe8ff";
 const fmt=(n:number)=>n.toFixed(2).replace(".",",");
@@ -20,6 +22,7 @@ export default function Counters(){
  const [authorized,setAuthorized]=useState<boolean|null>(null);
  const [users,setUsers]=useState<User[]>([]);
  const [shifts,setShifts]=useState<Shift[]>([]);
+ const [vacations,setVacations]=useState<Vacation[]>([]);
  const [error,setError]=useState("");
  const [current,setCurrent]=useState(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)});
  const [realtimeTick,setRealtimeTick]=useState(0);
@@ -42,9 +45,13 @@ export default function Counters(){
   const defs=new Map((d||[]).map((x:any)=>[x.short_name,Number(x.duration_minutes)]));
   const from=String(year)+"-"+String(month+1).padStart(2,"0")+"-01";
   const to=new Date(year,month+1,0).toISOString().slice(0,10);
-  const {data:c,error:ce}=await s.from("calendar_shifts").select("user_id,short_name,shift_date").gte("shift_date",from).lte("shift_date",to);
-  if(ce){setError(ce.message);return}
+  const [{data:c,error:ce},{data:v,error:ve}]=await Promise.all([
+   s.from("calendar_shifts").select("user_id,short_name,shift_date").gte("shift_date",from).lte("shift_date",to),
+   s.from("vacations").select("user_id,start_date,end_date").lte("start_date",to).gte("end_date",from)
+  ]);
+  if(ce||ve){setError(ce?.message||ve?.message||"Errore nel caricamento delle ferie");return}
   setShifts((c||[]).map((x:any)=>({user_id:x.user_id,short_name:x.short_name,shift_date:x.shift_date,duration_minutes:defs.get(x.short_name)||0})));
+  setVacations((v||[]) as Vacation[]);
  })()},[year,month,realtimeTick]);
 
  useEffect(()=>{
@@ -68,7 +75,7 @@ export default function Counters(){
   const us=shifts.filter(x=>x.user_id===u.id);
   const hours=(...codes:string[])=>us.filter(x=>codes.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0);
   const turns=(...codes:string[])=>us.filter(x=>codes.includes(x.short_name)).length;
-  const effective=us.filter(x=>!["RG","RN","RP","R","Rp","RC","SN"].includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0);
+  const effective=us.filter(x=>!["RG","RN","RP","R","Rp","RC","SN"].includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0)+vacationDaysInMonth(vacations,u.id,year,month)*7.6;
   const theoretical=theoreticalMonthlyHours(year,month,u.employment_role);
   const weekend=us.filter(x=>isEffectiveTurn(x)&&(()=>{const d=new Date(x.shift_date+"T12:00:00");const day=d.getDay();return (day===6||day===0)&&!(day===0&&isSundayDay(x.short_name));})()).length;
   const sundayHoliday=us.filter(x=>isEffectiveTurn(x)&&(()=>{const d=new Date(x.shift_date+"T12:00:00");return (d.getDay()===0&&isSundayDay(x.short_name))||!!italianNationalHolidayName(x.shift_date);})()).length;
@@ -84,7 +91,7 @@ export default function Counters(){
    reperibilita:hours("RG","RN","RP"),reperibilitaN:turns("RG","RN","RP"),
    rg:hours("RG"),rgN:turns("RG"),rn:hours("RN"),rnN:turns("RN"),rp:hours("RP"),rpN:turns("RP"),
    weekend,sundayHoliday};
- }).sort((a,b)=>Number(isGettonista(a))-Number(isGettonista(b))),[users,shifts,year,month]);
+ }).sort((a,b)=>Number(isGettonista(a))-Number(isGettonista(b))),[users,shifts,vacations,year,month]);
 
  const totals=useMemo(()=>rows.reduce((a,r)=>{
   for(const k of ["effective","mattine","pomeriggi","ft","endoscopia","guardie","notti","mortara","ria","reperibilita","rg","rn","rp"] as const)a[k]+=r[k];
@@ -96,7 +103,7 @@ export default function Counters(){
  const riaRows=useMemo(()=>users.filter(u=>u.service==="rianimazione").map(u=>{
   const us=shifts.filter(x=>x.user_id===u.id),hours=(...codes:string[])=>us.filter(x=>codes.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0),turns=(...codes:string[])=>us.filter(x=>codes.includes(x.short_name)).length;
   const theoretical=theoreticalMonthlyHours(year,month,u.employment_role);
-  const effective=us.filter(x=>!["RG","RN","RP","R","Rp","RC","SN"].includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0);
+  const effective=us.filter(x=>!["RG","RN","RP","R","Rp","RC","SN"].includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0)+vacationDaysInMonth(vacations,u.id,year,month)*7.6;
   const weekend=us.filter(x=>isEffectiveTurn(x)&&(()=>{const d=new Date(x.shift_date+"T12:00:00");const day=d.getDay();return (day===6||day===0)&&!(day===0&&isSundayDay(x.short_name));})()).length;
   const sundayHoliday=us.filter(x=>isEffectiveTurn(x)&&(()=>{const d=new Date(x.shift_date+"T12:00:00");return (d.getDay()===0&&isSundayDay(x.short_name))||!!italianNationalHolidayName(x.shift_date);})()).length;
   return {...u,theoretical,effective,eccesso:effective-theoretical,
@@ -104,7 +111,7 @@ export default function Counters(){
    mria:hours("MRia"),mriaN:turns("MRia"),gria:hours("GRia"),griaN:turns("GRia"),nria:hours("NRia"),nriaN:turns("NRia"),
    reperibilita:hours("RG","RN","RP"),reperibilitaN:turns("RG","RN","RP"),
    rg:hours("RG"),rgN:turns("RG"),rn:hours("RN"),rnN:turns("RN"),rp:hours("RP"),rpN:turns("RP"),weekend,sundayHoliday};
- }).sort((a,b)=>Number(isGettonista(a))-Number(isGettonista(b))),[users,shifts,year,month]);
+ }).sort((a,b)=>Number(isGettonista(a))-Number(isGettonista(b))),[users,shifts,vacations,year,month]);
  const riaTotals=useMemo(()=>riaRows.reduce((a,r)=>{
   if(!isGettonista(r)){a.theoretical+=r.theoretical;a.eccesso+=r.eccesso;}a.effective+=r.effective;
   for(const k of ["endoscopia","mria","gria","nria","reperibilita","rg","rn","rp"] as const)a[k]+=r[k];
