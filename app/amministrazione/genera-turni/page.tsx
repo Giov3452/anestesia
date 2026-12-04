@@ -319,6 +319,7 @@ export default function GenerateShifts(){
         const priorFriday=daysBefore(friday,7),priorSaturday=daysBefore(friday,6),priorSunday=daysBefore(friday,5);
         return allAssignments().concat((priorOnCall||[]) as any[]).some(a=>a.user_id===uid&&[priorFriday,priorSaturday,priorSunday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
       };
+      const fridayOnCallUser=(friday:string)=>allAssignments().find(a=>a.shift_date===friday&&["RP","RN"].includes(a.short_name))?.user_id||null;
       const addWeekendPair=(u:User,date:string)=>{
         const assigned=allAssignments().filter(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
         if(assigned.some(a=>a.user_id!==u.id)){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano già assegnati a medici differenti");return false;}
@@ -375,15 +376,19 @@ export default function GenerateShifts(){
         // Ogni blocco di reperibilità del weekend è composto da RG + RN (12 h ciascuno)
         // assegnati allo stesso medico nella stessa giornata. Il sabato cambia medico,
         // salvo i weekend completi riservati alle due eccezioni mensili.
-        if(weekendPairEnabled&&(dow===5||dow===6)&&weekendFridays.includes(dow===5?date:daysBefore(date,1))){
-          const friday=dow===5?date:daysBefore(date,1);
-          const specialUser=specialWeekendUsers.get(friday)||null;
-          const fridayAssigned=allAssignments().find(a=>a.shift_date===friday&&["RG","RN"].includes(a.short_name));
-          const dateAssigned=allAssignments().find(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
-          const target=specialUser||(dateAssigned?users.find(u=>u.id===dateAssigned.user_id)||null:chooseWeekendUser(date,dow===6?fridayAssigned?.user_id||null:null,friday));
-          if(!target)conflict(date,"Reperibilità weekend RG+RN non assegnabile: nessun medico eleggibile");
-          else if(hasOnCallPreviousWeekend(target.id,friday))conflict(date,target.username+": reperibilità già assegnata nel weekend precedente");
-          else addWeekendPair(target,date);
+        if(weekendPairEnabled&&(dow===6||dow===0)){
+          const friday=dow===6?daysBefore(date,1):daysBefore(date,2);
+          if(weekendFridays.includes(friday)){
+            const specialUser=specialWeekendUsers.get(friday)||null;
+            const dateAssigned=allAssignments().find(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
+            const saturday=dow===0?daysBefore(date,1):date;
+            const saturdayAssigned=dow===0?allAssignments().find(a=>a.shift_date===saturday&&["RG","RN"].includes(a.short_name)):null;
+            const excludedUserId=dow===6?fridayOnCallUser(friday):saturdayAssigned?.user_id||null;
+            const target=specialUser||(dateAssigned?users.find(u=>u.id===dateAssigned.user_id)||null:chooseWeekendUser(date,excludedUserId,friday));
+            if(!target)conflict(date,"Reperibilità weekend RG+RN non assegnabile: nessun medico eleggibile");
+            else if(!specialUser&&hasOnCallPreviousWeekend(target.id,friday))conflict(date,target.username+": reperibilità già assegnata nel weekend precedente");
+            else addWeekendPair(target,date);
+          }
         }
         const required:string[]=weekend?[]:["M1","M2","M3"];
         for(const rule of compiledRules){
@@ -488,15 +493,15 @@ export default function GenerateShifts(){
         }
         if(monthlyRissottiEnabled&&rissottiUser){
           const completed=weekendFridays.filter(friday=>{
-            const saturday=iso(y,m,Number(friday.slice(8,10))+1);
-            return ["RG","RN"].every(code=>[friday,saturday].every(date=>allAssignments().some(a=>a.user_id===rissottiUser.id&&a.shift_date===date&&a.short_name===code)));
+            const saturday=iso(y,m,Number(friday.slice(8,10))+1),sunday=iso(y,m,Number(friday.slice(8,10))+2);
+            return [saturday,sunday].every(date=>["RG","RN"].every(code=>allAssignments().some(a=>a.user_id===rissottiUser.id&&a.shift_date===date&&a.short_name===code)));
           });
           if(completed.length<2)conflict(endDate,rissottiUser.username+": assegnati "+completed.length+" weekend completi su 2 previsti");
         }
         if(monthlyFedericoEnabled&&federicoUser){
           const completed=weekendFridays.filter(friday=>{
-            const saturday=iso(y,m,Number(friday.slice(8,10))+1);
-            return ["RG","RN"].every(code=>[friday,saturday].every(date=>allAssignments().some(a=>a.user_id===federicoUser.id&&a.shift_date===date&&a.short_name===code)));
+            const saturday=iso(y,m,Number(friday.slice(8,10))+1),sunday=iso(y,m,Number(friday.slice(8,10))+2);
+            return [saturday,sunday].every(date=>["RG","RN"].every(code=>allAssignments().some(a=>a.user_id===federicoUser.id&&a.shift_date===date&&a.short_name===code)));
           });
           if(completed.length<1)conflict(endDate,federicoUser.username+": assegnato "+completed.length+" weekend completo su 1 previsto");
         }
