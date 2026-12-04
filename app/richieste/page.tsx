@@ -98,14 +98,14 @@ export default function Requests(){
     setMessage("");setError("");setEditing(row);setOpen(row.kind);
     if(row.kind==="desiderata"){
       const item=requests.find(x=>x.id===row.id);if(!item)return;
-      setDate(item.request_date);setSelected((item.request_types||[]).filter((x:string)=>!x.startsWith("turno:")));setSelectedShift((item.request_types||[]).find((x:string)=>x.startsWith("turno:"))?.slice(6)||"");setNotes(item.notes||"");setDates([]);
+      const requestedType=(item.request_types||[]).find((x:string)=>x.startsWith("turno:"));setDate(item.request_date);setSelected([...(item.request_types||[]).filter((x:string)=>!x.startsWith("turno:")),...(requestedType?["lavorare"]:[])]);setSelectedShift(requestedType?.slice(6)||"");setNotes(item.notes||"");setDates([]);
     }else{
       const item=vacations.find(x=>x.id===row.id);if(!item)return;
       setVacStart(item.start_date);setVacEnd(item.end_date);setVacNotes(item.notes||"");
     }
   }
 
-  function toggleType(value:string){setSelected(current=>{const exists=current.includes(value);if(exists){if(value==="lavorare")setSelectedShift("");return current.filter(x=>x!==value)}if(value==="lavorare"){setSelectedShift("");return [...current.filter(x=>!["non_lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value]}if(value==="non_lavorare")return [...current.filter(x=>!["lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];return [...current.filter(x=>x!=="non_lavorare"),value]})}
+  function toggleType(value:string){if(value==="lavorare"||value==="non_lavorare")setSelectedShift("");setSelected(current=>{const exists=current.includes(value);if(exists)return current.filter(x=>x!==value);if(value==="lavorare")return [...current.filter(x=>!["non_lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];if(value==="non_lavorare")return [...current.filter(x=>!["lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];return [...current.filter(x=>x!=="non_lavorare"),value]})}
   const requestTypesForSave=(values:string[],shift:string)=>[...values.filter(x=>x!=="lavorare"),...(values.includes("lavorare")&&shift?[`turno:${shift}`]:[])];
 
   function addDate(){
