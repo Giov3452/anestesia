@@ -11,7 +11,7 @@ const schema = {
   properties: {
     version: {type: "integer", enum: [1]},
     status: {type: "string", enum: ["supported", "needs_review"]},
-    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_consecutive_duration","unknown"]},
+    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_weekend_duration","unknown"]},
     shiftCodes: {type: "array", items: {type: "string"}},
     count: {type: ["integer","null"]},
     weekdays: {type: ["array","null"], items: {type: "integer", minimum: 0, maximum: 6}},
@@ -120,8 +120,8 @@ export async function POST(request: Request) {
         Object.assign(safeRule, {status:"supported",kind:"forbid_shift_for_user",shiftCodes:[],username:excluded.join("|"),unsupportedReason:null,rationale:constraint.description});
       }
       if (Number(constraint.id) === 35) {
-        // Weekend RG+RN assignments are capped at 24 hours per daily on-call block.
-        Object.assign(safeRule, {status:"supported",kind:"max_consecutive_duration",shiftCodes:["RG","RN"],count:24,weekdays:[6,0],excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
+        // Total RG+RN assignment per person is capped at 24 hours across Saturday and Sunday; two named full-weekend exceptions are handled by the scheduler.
+        Object.assign(safeRule, {status:"supported",kind:"max_weekend_duration",shiftCodes:["RG","RN"],count:24,weekdays:[6,0],excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
       }
       if (constraintName === "rp" || (String(constraint.description).includes("RP") && String(constraint.description).includes("MRia"))) {
         // Prefer pairing RP with the same user as MRia, but allow fallback assignment.
