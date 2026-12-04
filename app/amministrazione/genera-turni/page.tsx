@@ -443,28 +443,28 @@ export default function GenerateShifts(){
           const priorAssignments=allAssignments().concat((priorOnCall||[]) as any[]);
           const fridayNight=priorAssignments.find(a=>a.shift_date===friday&&a.short_name.toUpperCase()==="N");
           const saturdayGuard=allAssignments().find(a=>a.shift_date===saturday&&a.short_name.toUpperCase()==="G");
-          const dependencies=[{source:fridayNight,code:"G",label:"N del venerdì"},{source:saturdayGuard,code:"N",label:"G del sabato"}];
-          const targetIds=dependencies.filter(x=>x.source).map(x=>x.source.user_id);
-          if(targetIds.length===2&&targetIds[0]===targetIds[1]){
+          const dependencies=[{source:fridayNight,code:"G",label:"N del venerdì"},{source:saturdayGuard,code:"N",label:"G del sabato"}]
+            .flatMap(dependency=>{
+              if(!dependency.source)return [];
+              const target=users.find(u=>u.id===dependency.source.user_id);
+              // The rule is scoped to structured staff in the Anestesia service only.
+              if(!target||target.employment_role!=="strutturato"||normalizedService(target)!=="anestesia")return [];
+              return [{...dependency,target}];
+            });
+          if(dependencies.length===2&&dependencies[0].target.id===dependencies[1].target.id){
             conflict(date,"Week-end 4: lo stesso dipendente risulta assegnato a N venerdì e G sabato; non può ricevere sia G sia N domenica.");
           }else{
             for(const dependency of dependencies){
-              if(!dependency.source){conflict(date,"Week-end 4: manca l'assegnazione di "+dependency.label+" necessaria per determinare "+dependency.code+" domenica.");continue;}
-              const target=users.find(u=>u.id===dependency.source.user_id);
-              if(!target||target.employment_role!=="strutturato"||normalizedService(target)!=="anestesia"){
-                conflict(date,"Week-end 4: "+dependency.label+" non è assegnato a un dipendente strutturato di Anestesia; impossibile assegnare "+dependency.code+" domenica.");
-                continue;
-              }
               const existing=allAssignments().find(a=>a.shift_date===date&&a.short_name.toUpperCase()===dependency.code);
               if(existing){
-                if(existing.user_id!==target.id)conflict(date,"Week-end 4: "+dependency.code+" domenica è assegnato a un utente diverso da quello previsto ("+target.username+").");
+                if(existing.user_id!==dependency.target.id)conflict(date,"Week-end 4: "+dependency.code+" domenica è assegnato a un utente diverso da quello previsto ("+dependency.target.username+").");
                 continue;
               }
-              if(hardBlocked(target,date,dependency.code)){
-                conflict(date,"Week-end 4: "+dependency.code+" domenica non assegnabile a "+target.username+" per incompatibilità con un altro turno o vincolo.");
+              if(hardBlocked(dependency.target,date,dependency.code)){
+                conflict(date,"Week-end 4: "+dependency.code+" domenica non assegnabile a "+dependency.target.username+" per incompatibilità con un altro turno o vincolo.");
                 continue;
               }
-              add(target,date,dependency.code,"Vincolo Week-end 4: "+dependency.label+" → "+dependency.code+" domenica");
+              add(dependency.target,date,dependency.code,"Vincolo Week-end 4: "+dependency.label+" → "+dependency.code+" domenica");
             }
           }
         }
