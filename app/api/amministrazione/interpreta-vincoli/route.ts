@@ -11,7 +11,7 @@ const schema = {
   properties: {
     version: {type: "integer", enum: [1]},
     status: {type: "string", enum: ["supported", "needs_review"]},
-    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","allowed_weekdays_excluding_holidays","forbid_shift_on_holidays","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_weekend_duration","weekend_shift_dependency","unknown"]},
+    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","allowed_weekdays_excluding_holidays","forbid_shift_on_holidays","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_weekend_duration","weekend_shift_dependency","previous_month_carryover","unknown"]},
     shiftCodes: {type: "array", items: {type: "string"}},
     count: {type: ["integer","null"]},
     weekdays: {type: ["array","null"], items: {type: "integer", minimum: 0, maximum: 6}},
@@ -151,6 +151,11 @@ export async function POST(request: Request) {
       if (Number(constraint.id) === 45) {
         // No morning-room shifts on public holidays.
         Object.assign(safeRule, {status:"supported",kind:"forbid_shift_on_holidays",shiftCodes:["M1","M2","M3","Mo1","Mo2"],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
+      }
+      if (Number(constraint.id) === 49) {
+        // Cross-month context: the last day of the previous month is loaded by the
+        // scheduler and used by rest-after-shift rules when evaluating day one.
+        Object.assign(safeRule, {status:"supported",kind:"previous_month_carryover",shiftCodes:[],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
       }
       if (Number(constraint.id) === 48) {
         // The monthly scheduler preserves existing assignments and freezes Jan 4-5.
