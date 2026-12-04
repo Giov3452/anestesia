@@ -126,3 +126,6 @@
 .calendar-nav-button:hover{background:#f0f4fa;border-color:#cbd5e1}
 .calendar-nav-button:focus-visible{outline:3px solid #1d5fd130;outline-offset:2px}
 @media(max-width:800px){.calendar-navigation{gap:6px}.calendar-nav-button{width:32px;height:32px}.dashboard-calendar-card .calendar-head{align-items:flex-start}.dashboard-calendar-card .calendar-navigation{max-width:58%}}
+
+/* Reperibilità nel calendario personale */
+.dashboard-calendar .day.on-call-day{background:#d1fae5!important;border-color:#86d7a8}
