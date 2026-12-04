@@ -284,8 +284,9 @@ export default function GenerateShifts(){
         const existingInstitutional=sameDayWork.filter(a=>!onCallCodes.includes(a.short_name));
         const isOnCall=onCallCodes.includes(code);
         if(maxWeekendOnCallHoursEnabled&&weekend&&["RG","RN"].includes(code)){
-          const existingWeekendHours=sameDayWork.filter(a=>["RG","RN"].includes(a.short_name)).reduce((sum,a)=>sum+duration(a.short_name),0);
-          if(existingWeekendHours+duration(code)>24.001)return true;
+          const fridayAnchor=dow===6?daysBefore(date,1):daysBefore(date,2);
+          const alreadyAssigned=weekendOnCallHours(u.id,fridayAnchor);
+          if(alreadyAssigned+duration(code)>weekendOnCallLimit(u.id,fridayAnchor)+0.001)return true;
         }
         if(reperibilitaLimitationsEnabled){
           if(isOnCall&&sameDayWork.some(a=>institutionalExclusions.includes(a.short_name)))return true;
@@ -320,6 +321,14 @@ export default function GenerateShifts(){
         if(monthlyRissottiEnabled&&rissottiUser&&rissottiWeekendCount<2&&index%2===0){specialWeekendUsers.set(friday,rissottiUser);rissottiWeekendCount++;}
         else if(monthlyFedericoEnabled&&federicoUser&&federicoWeekendCount<1&&index===1){specialWeekendUsers.set(friday,federicoUser);federicoWeekendCount++;}
       });
+      // Limite cumulativo sull'intero weekend: RG+RN di sabato e domenica.
+      // Solo l'assegnatario speciale del weekend (Rissotti/Federico) può arrivare a 48 h.
+      const weekendOnCallHours=(uid:string,friday:string)=>{
+        const saturday=daysBefore(friday,-1),sunday=daysBefore(friday,-2);
+        return allAssignments().filter(a=>a.user_id===uid&&[saturday,sunday].includes(a.shift_date)&&["RG","RN"].includes(a.short_name))
+          .reduce((sum,a)=>sum+duration(a.short_name),0);
+      };
+      const weekendOnCallLimit=(uid:string,friday:string)=>specialWeekendUsers.get(friday)?.id===uid?48:24;
       const hasOnCallPreviousWeekend=(uid:string,friday:string)=>{
         const priorFriday=daysBefore(friday,7),priorSaturday=daysBefore(friday,6),priorSunday=daysBefore(friday,5);
         return allAssignments().concat((priorOnCall||[]) as any[]).some(a=>a.user_id===uid&&[priorFriday,priorSaturday,priorSunday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
@@ -328,9 +337,11 @@ export default function GenerateShifts(){
       const addWeekendPair=(u:User,date:string)=>{
         const assigned=allAssignments().filter(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
         if(maxWeekendOnCallHoursEnabled){
-          const totalHours=assigned.filter(a=>a.user_id===u.id).reduce((sum,a)=>sum+duration(a.short_name),0);
+          const fridayAnchor=new Date(date+"T00:00:00").getDay()===6?daysBefore(date,1):daysBefore(date,2);
           const requestedHours=["RG","RN"].filter(code=>!assigned.some(a=>a.short_name===code)).reduce((sum,code)=>sum+duration(code),0);
-          if(totalHours+requestedHours>24.001){conflict(date,u.username+": il blocco di reperibilità RG+RN supera il limite di 24 ore consecutive");return false;}
+          if(weekendOnCallHours(u.id,fridayAnchor)+requestedHours>weekendOnCallLimit(u.id,fridayAnchor)+0.001){
+            conflict(date,u.username+": supera il limite di reperibilità del weekend ("+weekendOnCallLimit(u.id,fridayAnchor)+" ore tra sabato e domenica)");return false;
+          }
         }
         if(assigned.some(a=>a.user_id!==u.id)){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano già assegnati a medici differenti");return false;}
         for(const code of ["RG","RN"]){
