@@ -203,7 +203,6 @@ export default function GenerateShifts(){
       const reperibilitaLimitationsEnabled=constraintEnabled(41);
       const manualOnlyGmGpEnabled=constraintEnabled(42);
       const minimizePorettiNightsEnabled=constraintEnabled(39);
-      const rissottiUser=users.find(u=>u.username.toLowerCase()==="mariangela_rissotti");
       const federicoUser=users.find(u=>u.username.toLowerCase()==="federico_guardia");
       const porettiUser=users.find(u=>u.username.toLowerCase()==="alessandro_poretti");
       const usernameMatches=(ruleName:string|null,username:string)=>!!ruleName&&ruleName.split("|").some(name=>username.toLowerCase().replaceAll("_"," ").trim()===name.toLowerCase().replaceAll("_"," ").trim());
