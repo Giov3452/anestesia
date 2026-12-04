@@ -342,7 +342,12 @@ export default function GenerateShifts(){
         return users.filter(u=>u.employment_role==="gettonista"&&!hardBlocked(u,date,code,false,true)
           &&gettonistaAvailability.some(a=>a.user_id===u.id&&a.availability_date===date&&(a.cause==="giorno"||a.cause===expectedCause)));
       };
-      const regularCandidates=(date:string,code:string)=>users.filter(u=>u.employment_role!=="gettonista"&&!hardBlocked(u,date,code));
+      const ft2RequiredForPoretti=(date:string)=>compiledRules.some(rule=>rule.kind==="require_shift_for_user"&&rule.shiftCodes.some(code=>code.toUpperCase()==="FT2")&&rule.username&&usernameMatches(rule.username,"alessandro_poretti")&&ruleAppliesOnDate(rule,date,!!italianNationalHolidayName(date)));
+      const regularCandidates=(date:string,code:string)=>users.filter(u=>u.employment_role!=="gettonista"
+        // Reserve Poretti for FT2 on weekdays when that obligation applies; otherwise the
+        // ordinary allocator can consume his single institutional shift on M1/M2/M3/G/N.
+        &&!(ft2RequiredForPoretti(date)&&usernameMatches("alessandro_poretti",u.username)&&code!=="FT2")
+        &&!hardBlocked(u,date,code));
       const choose=(date:string,code:string)=>{
         let regular=regularCandidates(date,code);
         let preferredRegular=regular;
@@ -509,7 +514,12 @@ export default function GenerateShifts(){
         const required:string[]=(weekend||holiday)?[]:["M1","M2","M3"];
         for(const rule of compiledRules){
           if(rule.kind!=="require_shift_daily"||!ruleAppliesOnDate(rule,date,holiday))continue;
-          for(const code of rule.shiftCodes){if(code==="MRia"&&holiday)continue;if(!required.includes(code)&&!allAssignments().some(a=>a.shift_date===date&&a.short_name===code))required.push(code);}
+          for(const code of rule.shiftCodes){
+            if(code==="MRia"&&holiday)continue;
+            // Do not request a shift on a holiday when another enabled rule explicitly forbids it.
+            if(holiday&&compiledRules.some(other=>other.kind==="forbid_shift_on_holidays"&&other.shiftCodes.includes(code)))continue;
+            if(!required.includes(code)&&!allAssignments().some(a=>a.shift_date===date&&a.short_name===code))required.push(code);
+          }
         }
         if(mo2Rule&&!holiday&&dow>=1&&dow<=3)required.push("Mo2");
         if(ftRule&&!weekend&&!holiday&&dow>=1&&dow<=5)required.push("FT");
