@@ -11,7 +11,7 @@ const schema = {
   properties: {
     version: {type: "integer", enum: [1]},
     status: {type: "string", enum: ["supported", "needs_review"]},
-    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","allowed_weekdays_excluding_holidays","forbid_shift_on_holidays","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_weekend_duration","unknown"]},
+    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","allowed_weekdays_excluding_holidays","forbid_shift_on_holidays","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_weekend_duration","weekend_shift_dependency","unknown"]},
     shiftCodes: {type: "array", items: {type: "string"}},
     count: {type: ["integer","null"]},
     weekdays: {type: ["array","null"], items: {type: "integer", minimum: 0, maximum: 6}},
@@ -144,6 +144,10 @@ export async function POST(request: Request) {
         // TDL is allowed Monday-Friday, with public holidays explicitly excluded.
         Object.assign(safeRule, {status:"supported",kind:"allowed_weekdays_excluding_holidays",shiftCodes:["TDL"],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:[1,2,3,4,5],maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
       }
+      if (Number(constraint.id) === 46) {
+        // Cross-day Anestesia dependency: Friday N -> Sunday G; Saturday G -> Sunday N.
+        Object.assign(safeRule, {status:"supported",kind:"weekend_shift_dependency",shiftCodes:["N","G"],count:null,weekdays:[0],excludeHolidays:false,username:null,employmentRoles:["strutturato"],service:"anestesia",allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
+      }
       if (Number(constraint.id) === 45) {
         // No morning-room shifts on public holidays.
         Object.assign(safeRule, {status:"supported",kind:"forbid_shift_on_holidays",shiftCodes:["M1","M2","M3","Mo1","Mo2"],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
@@ -159,7 +163,7 @@ export async function POST(request: Request) {
       // Deterministic engine implementations for the constraints whose semantics
       // are handled directly by the monthly scheduler. Keep these out of the AI's
       // unsupported bucket; the scheduler applies the corresponding rule IDs.
-      const implementedConstraintIds = new Set([8,28,30,32,33,35,36,37,38,39,41,42]);
+      const implementedConstraintIds = new Set([8,28,30,32,33,35,36,37,38,39,41,42,46]);
       if (implementedConstraintIds.has(Number(constraint.id))) {
         Object.assign(safeRule, {
           version:1,status:"supported",kind:"fair_distribution",shiftCodes:[],count:null,
