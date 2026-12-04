@@ -7,6 +7,8 @@ import {monthNames,theoreticalMonthlyHours} from "@/lib/calendar";
 
 type Profile={username:string;service:string;employment_role:string};
 type Shift={short_name:string;duration_minutes:number};
+type Vacation={start_date:string;end_date:string};
+const vacationDaysInMonth=(items:Vacation[],year:number,month:number)=>{const monthStart=new Date(year,month,1),monthEnd=new Date(year,month+1,0);return items.reduce((total,v)=>{const start=new Date(v.start_date+"T12:00:00"),end=new Date(v.end_date+"T12:00:00");const from=start>monthStart?start:monthStart,to=end<monthEnd?end:monthEnd;if(from>to)return total;return total+Math.floor((to.getTime()-from.getTime())/86400000)+1},0)};
 
 const SALMON="#f7c9c1",OCRA="#e7c56a",GREEN="#c8e6c9",YELLOW="#fff3b0",BLUE="#cfe8ff";
 const fmt=(n:number)=>n.toFixed(2).replace(".",",");
@@ -17,6 +19,7 @@ const RIA_EFFECTIVE_EXCLUDED=["RG","RN","RP","R","Rp"];
 export default function PersonalCounters(){
   const [profile,setProfile]=useState<Profile|null>(null);
   const [shifts,setShifts]=useState<Shift[]>([]);
+  const [vacations,setVacations]=useState<Vacation[]>([]);
   const [validated,setValidated]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
@@ -48,9 +51,13 @@ export default function PersonalCounters(){
     const durations=new Map((defs||[]).map((d:any)=>[d.short_name,Number(d.duration_minutes)]));
     const from=`${year}-${String(month+1).padStart(2,"0")}-01`;
     const to=new Date(year,month+1,0).toISOString().slice(0,10);
-    const {data:rows,error:re}=await s.from("calendar_shifts").select("short_name").eq("user_id",user.id).gte("shift_date",from).lte("shift_date",to);
-    if(re){setError(re.message);setLoading(false);return}
+    const [{data:rows,error:re},{data:vacationRows,error:ve}]=await Promise.all([
+      s.from("calendar_shifts").select("short_name").eq("user_id",user.id).gte("shift_date",from).lte("shift_date",to),
+      s.from("vacations").select("start_date,end_date").eq("user_id",user.id).lte("start_date",to).gte("end_date",from)
+    ]);
+    if(re||ve){setError(re?.message||ve?.message||"Errore nel caricamento delle ferie");setLoading(false);return}
     setShifts((rows||[]).filter((x:any)=>x.short_name!=="SN").map((x:any)=>({short_name:x.short_name,duration_minutes:durations.get(x.short_name)||0})));
+    setVacations((vacationRows||[]) as Vacation[]);
     setLoading(false);
   })()},[year,month,realtimeTick]);
 
@@ -67,18 +74,18 @@ export default function PersonalCounters(){
   const sala=useMemo(()=>{
     if(!profile||profile.service!=="anestesia")return null;
     const hours=(...codes:string[])=>shifts.filter(x=>codes.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0);
-    const effective=shifts.filter(x=>!SALA_EFFECTIVE_EXCLUDED.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0);
+    const effective=shifts.filter(x=>!SALA_EFFECTIVE_EXCLUDED.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0)+vacationDaysInMonth(vacations,year,month)*7.6;
     const theoretical=theoreticalMonthlyHours(year,month,profile.employment_role);
     return {theoretical,effective,eccesso:effective-theoretical,mattine:hours("M1","M2","M3"),mattineN:shifts.filter(x=>["M1","M2","M3"].includes(x.short_name)).length,pomeriggi:hours("P"),pomeriggiN:shifts.filter(x=>x.short_name==="P").length,ft:hours("FT"),ftN:shifts.filter(x=>x.short_name==="FT").length,endoscopia:hours("E"),endoscopiaN:shifts.filter(x=>x.short_name==="E").length,guardie:hours("G","Gm","Gp"),guardieN:shifts.filter(x=>["G","Gm","Gp"].includes(x.short_name)).length,notti:hours("N"),nottiN:shifts.filter(x=>x.short_name==="N").length,mortara:hours("Mo1","Mo2"),mortaraN:shifts.filter(x=>["Mo1","Mo2"].includes(x.short_name)).length,ria:hours("MRia","GRia","NRia"),riaN:shifts.filter(x=>["MRia","GRia","NRia"].includes(x.short_name)).length,reperibilita:hours("RG","RN","RP"),reperibilitaN:shifts.filter(x=>["RG","RN","RP"].includes(x.short_name)).length,rg:hours("RG"),rgN:shifts.filter(x=>x.short_name==="RG").length,rn:hours("RN"),rnN:shifts.filter(x=>x.short_name==="RN").length,rp:hours("RP"),rpN:shifts.filter(x=>x.short_name==="RP").length};
-  },[profile,shifts,year,month]);
+  },[profile,shifts,vacations,year,month]);
 
   const ria=useMemo(()=>{
     if(!profile||profile.service!=="rianimazione")return null;
     const hours=(...codes:string[])=>shifts.filter(x=>codes.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0);
-    const effective=shifts.filter(x=>!RIA_EFFECTIVE_EXCLUDED.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0);
+    const effective=shifts.filter(x=>!RIA_EFFECTIVE_EXCLUDED.includes(x.short_name)).reduce((a,x)=>a+x.duration_minutes/60,0)+vacationDaysInMonth(vacations,year,month)*7.6;
     const theoretical=theoreticalMonthlyHours(year,month,profile.employment_role);
     return {theoretical,effective,eccesso:effective-theoretical,endoscopia:hours("E"),endoscopiaN:shifts.filter(x=>x.short_name==="E").length,mria:hours("MRia"),mriaN:shifts.filter(x=>x.short_name==="MRia").length,gria:hours("GRia"),griaN:shifts.filter(x=>x.short_name==="GRia").length,nria:hours("NRia"),nriaN:shifts.filter(x=>x.short_name==="NRia").length,reperibilita:hours("RG","RN","RP"),reperibilitaN:shifts.filter(x=>["RG","RN","RP"].includes(x.short_name)).length,rg:hours("RG"),rgN:shifts.filter(x=>x.short_name==="RG").length,rn:hours("RN"),rnN:shifts.filter(x=>x.short_name==="RN").length,rp:hours("RP"),rpN:shifts.filter(x=>x.short_name==="RP").length};
-  },[profile,shifts,year,month]);
+  },[profile,shifts,vacations,year,month]);
 
   const th=(label:string,bg:string)=><th style={{background:bg,color:"#18212f",minWidth:label==="Dipendente"?145:88,padding:"10px 6px"}}>{label}</th>;
   const td=(value:number,bg:string)=><td style={{background:bg,fontVariantNumeric:"tabular-nums",fontWeight:650,textAlign:"center",padding:"9px 6px"}}>{fmt(value)}</td>;
