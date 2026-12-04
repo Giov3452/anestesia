@@ -316,8 +316,8 @@ export default function GenerateShifts(){
         else if(monthlyFedericoEnabled&&federicoUser&&federicoWeekendCount<1&&index===1){specialWeekendUsers.set(friday,federicoUser);federicoWeekendCount++;}
       });
       const hasOnCallPreviousWeekend=(uid:string,friday:string)=>{
-        const priorFriday=daysBefore(friday,7),priorSaturday=daysBefore(friday,6);
-        return allAssignments().concat((priorOnCall||[]) as any[]).some(a=>a.user_id===uid&&[priorFriday,priorSaturday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
+        const priorFriday=daysBefore(friday,7),priorSaturday=daysBefore(friday,6),priorSunday=daysBefore(friday,5);
+        return allAssignments().concat((priorOnCall||[]) as any[]).some(a=>a.user_id===uid&&[priorFriday,priorSaturday,priorSunday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
       };
       const addWeekendPair=(u:User,date:string)=>{
         const assigned=allAssignments().filter(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
