@@ -189,7 +189,7 @@ export default function GenerateShifts(){
       const conflicts=new Map<string,string[]>();
       const allAssignments=()=>existing.concat(added);
       const conflict=(date:string,msg:string)=>conflicts.set(date,[...(conflicts.get(date)||[]),msg]);
-      const has=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name===code);
+      const has=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase());
       const hasAnyWork=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name!=="SN");
       const vacation=(uid:string,date:string)=>((vac||[]) as any[]).some(v=>v.user_id===uid&&v.start_date<=date&&v.end_date>=date);
       const reqFor=(uid:string,date:string)=>((req||[]) as any[]).find(r=>r.user_id===uid&&r.request_date===date);
@@ -223,7 +223,7 @@ export default function GenerateShifts(){
       const endoscopyRule=rules.find(r=>r.enabled&&/endoscopia/i.test(`${r.name} ${r.description}`));
       const ftRule=rules.find(r=>r.enabled&&/\bft\b/i.test(`${r.name} ${r.description}`));
       const weekendFairnessRule=rules.find(r=>r.enabled&&(/weekend/i.test(`${r.name} ${r.description}`)||/fine settimana/i.test(`${r.name} ${r.description}`)));
-      const duration=(code:string)=>Number(defs.find(d=>d.short_name===code)?.duration_minutes||0)/60;
+      const duration=(code:string)=>Number(defs.find(d=>d.short_name.toLowerCase()===code.toLowerCase())?.duration_minutes||0)/60;
       const weekendKey=(date:string)=>{const d=new Date(date+"T00:00:00"),dow=d.getDay();if(dow===0)d.setDate(d.getDate()-1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
       const weekendCount=(uid:string)=>{const keys=new Set<string>();for(const a of allAssignments()){if(a.user_id!==uid||a.short_name==="SN")continue;const dow=new Date(a.shift_date+"T00:00:00").getDay();if(dow===0||dow===6)keys.add(weekendKey(a.shift_date));}return keys.size;};
       const weekendShiftCount=(uid:string)=>allAssignments().filter(a=>{if(a.user_id!==uid||a.short_name==="SN")return false;const dow=new Date(a.shift_date+"T00:00:00").getDay();return dow===0||dow===6;}).length;
@@ -243,7 +243,7 @@ export default function GenerateShifts(){
       const currentHours=(uid:string)=>allAssignments().filter(a=>a.user_id===uid&&!["SN","RC","RG","RN","RP","R","Rp"].includes(a.short_name)).reduce((sum,a)=>sum+duration(a.short_name),0)+vacationHours(uid);
       const previousDay=(date:string)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-1);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
       const daysBefore=(date:string,days:number)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-days);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
-      const hasShiftOnDate=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name===code)||((old||[]) as any[]).some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name===code);
+      const hasShiftOnDate=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase())||((old||[]) as any[]).some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase());
       const hadNight=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name==="N")||((old||[]) as any[]).some(a=>a.user_id===uid&&a.short_name==="N");
       const hardBlocked=(u:User,date:string,code:string,allowMriaPair=false,allowGettonista=false)=>{
         const dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6,holiday=!!italianNationalHolidayName(date);
@@ -295,7 +295,7 @@ export default function GenerateShifts(){
         return false;
       };
       const score=(u:User,date:string,code:string)=>{const target=targetHours(u),projected=currentHours(u.id)+duration(code);let n=(target-projected)*8;if(minimizePorettiNightsEnabled&&code==="N"&&u.id===porettiUser?.id)n-=100000;const sameCode=allAssignments().filter(a=>a.user_id===u.id&&a.short_name===code).length;const counts=users.filter(x=>normalizedService(x)==="anestesia").map(x=>allAssignments().filter(a=>a.user_id===x.id&&a.short_name===code).length);n-=sameCode*30;n-=Math.max(0,(Math.max(0,...counts))-sameCode)*10;const pd=previousDay(date);if(allAssignments().some(a=>a.user_id===u.id&&a.shift_date===pd))n-=12;const dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6;if(weekend&&weekendFairnessRule){const candidates=users.filter(x=>!hardBlocked(x,date,code));const minWeekend=Math.min(...candidates.map(x=>weekendCount(x.id)),weekendCount(u.id));n-=(weekendCount(u.id)-minWeekend)*120;n-=weekendShiftCount(u.id)*20;}return n+Math.random();};
-      const add=(u:User,date:string,code:string,notes?:string)=>{const d=defs.find(x=>x.short_name===code);if(!d)return false;added.push({user_id:u.id,shift_date:date,short_name:code,shift_type:d.shift_type||null,source:"automatic",status:"draft",generation_batch:batch,notes:notes||null});return true;};
+      const add=(u:User,date:string,code:string,notes?:string)=>{const d=defs.find(x=>x.short_name.toLowerCase()===code.toLowerCase());if(!d)return false;added.push({user_id:u.id,shift_date:date,short_name:d.short_name,shift_type:d.shift_type||null,source:"automatic",status:"draft",generation_batch:batch,notes:notes||null});return true;};
       const choose=(date:string,code:string)=>{
         const regular=users.filter(u=>u.employment_role!=="gettonista"&&!hardBlocked(u,date,code));
         if(regular.length)return regular.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
@@ -344,9 +344,9 @@ export default function GenerateShifts(){
         // Le richieste "Lavorare" sono vincoli espliciti: si assegna il codice richiesto alla persona indicata.
         for(const request of ((req||[]) as any[]).filter(r=>r.request_date===date&&requestedWorkCode(r))){
           const target=users.find(u=>u.id===request.user_id),code=requestedWorkCode(request);
-          if(!target||!defs.some(d=>d.short_name===code)){conflict(date,"Turno richiesto "+(code||"")+": utente o definizione turno non disponibile");continue;}
+          if(!target||!defs.some(d=>d.short_name.toLowerCase()===String(code||"").toLowerCase())){conflict(date,"Turno richiesto "+(code||"")+": utente o definizione turno non disponibile");continue;}
           if(["M1","M2","M3"].includes(code)&&!enabled("weekday_morning_rooms")){conflict(date,target.username+": turno "+code+" richiesto ma le sale mattutine non sono attive");continue;}
-          const already=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
+          const already=allAssignments().find(a=>a.shift_date===date&&a.short_name.toLowerCase()===String(code).toLowerCase());
           if(already){if(already.user_id!==target.id)conflict(date,target.username+": richiesto "+code+", ma il turno è già assegnato a un altro utente");continue;}
           if(hardBlocked(target,date,code)){conflict(date,target.username+": impossibile assegnare il turno richiesto "+code+" per conflitto con altri vincoli o turni già presenti");continue;}
           add(target,date,code,"Richiesta turno specifico");
@@ -358,7 +358,9 @@ export default function GenerateShifts(){
             const target=users.find(u=>usernameMatches(rule.username,u.username));
             const code=rule.shiftCodes[0];
             if(target&&code){
-              const existingCode=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
+              const definitionExists=defs.some(d=>d.short_name.toLowerCase()===code.toLowerCase());
+              const existingCode=allAssignments().find(a=>a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase());
+              if(!definitionExists){conflict(date,"Vincolo: manca la definizione del turno "+code+" per "+target.username);continue;}
               if(existingCode&&existingCode.user_id!==target.id){
                 conflict(date,`Vincolo ${"per utente"}: ${code} è già assegnato a un dipendente diverso da ${target.username}`);
               }else if(!existingCode&&!hardBlocked(target,date,code)){
