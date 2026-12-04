@@ -224,6 +224,7 @@ export default function GenerateShifts(){
       const requiredServiceForShift=(code:string)=>["GRia","NRia","MRia","RP"].includes(code)?"rianimazione":code==="E"?"any":"anestesia";
       const compiledRules:ParsedGeneratorRule[]=rules.filter(r=>r.enabled).map(r=>getParsedRule(r)).filter((r):r is ParsedGeneratorRule=>!!r);
       const constraintEnabled=(id:number)=>rules.some(r=>r.id===id&&r.enabled);
+      const previousMonthCarryoverEnabled=constraintEnabled(49);
       const weekendPairEnabled=constraintEnabled(30);
       const maxWeekendOnCallHoursEnabled=constraintEnabled(35);
       const weekend4DependencyEnabled=constraintEnabled(46);
@@ -270,8 +271,8 @@ export default function GenerateShifts(){
       const currentHours=(uid:string)=>allAssignments().filter(a=>a.user_id===uid&&!["SN","RC","RG","RN","RP","R","Rp"].includes(a.short_name)).reduce((sum,a)=>sum+duration(a.short_name),0)+vacationHours(uid);
       const previousDay=(date:string)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-1);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
       const daysBefore=(date:string,days:number)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-days);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
-      const hasShiftOnDate=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase())||((old||[]) as any[]).some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase());
-      const hadNight=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name==="N")||((old||[]) as any[]).some(a=>a.user_id===uid&&a.short_name==="N");
+      const hasShiftOnDate=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase())||(previousMonthCarryoverEnabled&&((old||[]) as any[]).some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase()));
+      const hadNight=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name==="N")||(previousMonthCarryoverEnabled&&((old||[]) as any[]).some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name==="N"));
       const hardBlocked=(u:User,date:string,code:string,allowMriaPair=false,allowGettonista=false)=>{
         const dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6,holiday=!!italianNationalHolidayName(date);
         if(u.employment_role==="gettonista"&&!allowGettonista)return true;
