@@ -11,7 +11,7 @@ const schema = {
   properties: {
     version: {type: "integer", enum: [1]},
     status: {type: "string", enum: ["supported", "needs_review"]},
-    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_weekend_duration","unknown"]},
+    kind: {type: "string", enum: ["require_shift_daily","require_shift_for_user","forbid_shift_for_user","forbid_shift_for_role","allowed_weekdays_for_role","allowed_weekdays_excluding_holidays","forbid_shift_on_holidays","max_shifts_per_user_day","rest_after_shift","fair_distribution","incentive_surplus","hide_shift","prefer_same_user_shift","max_weekend_duration","unknown"]},
     shiftCodes: {type: "array", items: {type: "string"}},
     count: {type: ["integer","null"]},
     weekdays: {type: ["array","null"], items: {type: "integer", minimum: 0, maximum: 6}},
@@ -134,6 +134,19 @@ export async function POST(request: Request) {
         const excluded = [...new Set((String(constraint.description).match(/[a-z0-9]+(?:_[a-z0-9]+)+|[a-z0-9]+/gi) || [])
           .filter((token:string) => !["A","NON","DEVONO","ESSERE","ASSEGNATI","TURNI","E","NEI","CONTATORI","COMPARIRE"].includes(token.toUpperCase())))];
         Object.assign(safeRule, {status:"supported",kind:"forbid_shift_for_user",shiftCodes:[],username:excluded.join("|"),unsupportedReason:null,rationale:constraint.description});
+      }
+      if (Number(constraint.id) === 43) {
+        // FT2 is a conditional assignment for Poretti: weekdays only, never on public holidays.
+        // The generator defers it until the other required anesthesia shifts for that date are covered.
+        Object.assign(safeRule, {status:"supported",kind:"require_shift_for_user",shiftCodes:["FT2"],count:null,weekdays:[1,2,3,4,5],excludeHolidays:true,username:"alessandro_poretti",employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
+      }
+      if (Number(constraint.id) === 44) {
+        // TDL is allowed Monday-Friday, with public holidays explicitly excluded.
+        Object.assign(safeRule, {status:"supported",kind:"allowed_weekdays_excluding_holidays",shiftCodes:["TDL"],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:[1,2,3,4,5],maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
+      }
+      if (Number(constraint.id) === 45) {
+        // No morning-room shifts on public holidays.
+        Object.assign(safeRule, {status:"supported",kind:"forbid_shift_on_holidays",shiftCodes:["M1","M2","M3","Mo1","Mo2"],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
       }
       if (Number(constraint.id) === 35) {
         // Total RG+RN assignment per person is capped at 24 hours across Saturday and Sunday; two named full-weekend exceptions are handled by the scheduler.
