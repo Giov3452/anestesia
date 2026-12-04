@@ -53,6 +53,9 @@ export default function Counters(){
    .on("postgres_changes",{event:"*",schema:"public",table:"calendar_shifts"},()=>{
     setRealtimeTick(v=>v+1);
    })
+   .on("postgres_changes",{event:"*",schema:"public",table:"vacations"},()=>{
+    setRealtimeTick(v=>v+1);
+   })
    .subscribe();
   return()=>{s.removeChannel(channel);};
  },[authorized]);
