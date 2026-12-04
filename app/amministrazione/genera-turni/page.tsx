@@ -330,8 +330,8 @@ export default function GenerateShifts(){
         }
         return true;
       };
-      const chooseWeekendUser=(date:string,excludedUserId:string|null)=>{
-        return users.filter(u=>u.employment_role!=="gettonista"&&u.id!==excludedUserId&&!hasOnCallPreviousWeekend(u.id,date)
+      const chooseWeekendUser=(date:string,excludedUserId:string|null,fridayAnchor=date)=>{
+        return users.filter(u=>u.employment_role!=="gettonista"&&u.id!==excludedUserId&&!hasOnCallPreviousWeekend(u.id,fridayAnchor)
           &&!hardBlocked(u,date,"RG")&&!hardBlocked(u,date,"RN"))
           .sort((a,b)=>score(b,date,"RG")-score(a,date,"RG"))[0]||null;
       };
@@ -373,12 +373,12 @@ export default function GenerateShifts(){
         // Ogni blocco di reperibilità del weekend è composto da RG + RN (12 h ciascuno)
         // assegnati allo stesso medico nella stessa giornata. Il sabato cambia medico,
         // salvo i weekend completi riservati alle due eccezioni mensili.
-        if(weekendPairEnabled&&(dow===5||dow===6)){
+        if(weekendPairEnabled&&(dow===5||dow===6)&&weekendFridays.includes(dow===5?date:daysBefore(date,1))){
           const friday=dow===5?date:daysBefore(date,1);
           const specialUser=specialWeekendUsers.get(friday)||null;
           const fridayAssigned=allAssignments().find(a=>a.shift_date===friday&&["RG","RN"].includes(a.short_name));
           const dateAssigned=allAssignments().find(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
-          const target=specialUser||(dateAssigned?users.find(u=>u.id===dateAssigned.user_id)||null:chooseWeekendUser(date,dow===6?fridayAssigned?.user_id||null:null));
+          const target=specialUser||(dateAssigned?users.find(u=>u.id===dateAssigned.user_id)||null:chooseWeekendUser(date,dow===6?fridayAssigned?.user_id||null:null,friday));
           if(!target)conflict(date,"Reperibilità weekend RG+RN non assegnabile: nessun medico eleggibile");
           else if(hasOnCallPreviousWeekend(target.id,friday))conflict(date,target.username+": reperibilità già assegnata nel weekend precedente");
           else addWeekendPair(target,date);
@@ -524,6 +524,10 @@ export default function GenerateShifts(){
       conflicts.clear();for(const [date,msgs] of bestConflictEntries)conflicts.set(date,msgs);
       if(added.length){const {error:e}=await s.from("calendar_shifts").insert(added);if(e)throw e;}
       for(const a of allAssignments()){if(a.source!=="automatic"&&a.status!=="draft")continue;const vacHit=((vac||[]) as any[]).find(v=>v.user_id===a.user_id&&v.start_date<=a.shift_date&&v.end_date>=a.shift_date);const reqHit=((req||[]) as any[]).find(r=>r.user_id===a.user_id&&r.request_date===a.shift_date&&requestBlocksCode(r,a.short_name));const username=users.find(u=>u.id===a.user_id)?.username||"Utente";if(vacHit)conflict(a.shift_date,`${username}: ferie`);if(reqHit)conflict(a.shift_date,`${username}: desiderata`);}
+      for(const employee of users.filter(u=>u.employment_role!=="gettonista")){
+        const missing=targetHours(employee)-currentHours(employee.id);
+        if(missing>0.5)conflict(endDate,employee.username+": monte ore mensile non raggiunto; mancano "+missing.toFixed(1)+" h");
+      }
       const criticalDates=[...conflicts.keys()].sort();
       setConflictDates(criticalDates);
       setMessage(`Bozza generata: ${added.length} assegnazioni. Vincoli e ruoli professionali applicati.`);
