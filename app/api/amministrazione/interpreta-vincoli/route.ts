@@ -152,6 +152,10 @@ export async function POST(request: Request) {
         // No morning-room shifts on public holidays.
         Object.assign(safeRule, {status:"supported",kind:"forbid_shift_on_holidays",shiftCodes:["M1","M2","M3","Mo1","Mo2"],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
       }
+      if (Number(constraint.id) === 48) {
+        // The monthly scheduler preserves existing assignments and freezes Jan 4-5.
+        Object.assign(safeRule, {status:"supported",kind:"fair_distribution",shiftCodes:[],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
+      }
       if (Number(constraint.id) === 35) {
         // Total RG+RN assignment per person is capped at 24 hours across Saturday and Sunday; two named full-weekend exceptions are handled by the scheduler.
         Object.assign(safeRule, {status:"supported",kind:"max_weekend_duration",shiftCodes:["RG","RN"],count:24,weekdays:[6,0],excludeHolidays:false,username:null,employmentRoles:[],service:null,allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
