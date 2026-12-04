@@ -476,14 +476,17 @@ export default function GenerateShifts(){
         if(weekend4DependencyEnabled&&dow===0){
           const friday=daysBefore(date,2),saturday=daysBefore(date,1);
           const priorAssignments=allAssignments().concat((priorOnCall||[]) as any[]);
-          const fridayNight=priorAssignments.find(a=>a.shift_date===friday&&a.short_name.toUpperCase()==="N");
-          const saturdayGuard=allAssignments().find(a=>a.shift_date===saturday&&a.short_name.toUpperCase()==="G");
+          // Select the source assignment only after checking its owner. A plain find()
+          // could pick a gettonista or a Rianimazione user first and silently skip the
+          // dependency even when a valid structured Anestesia assignment exists as well.
+          const eligibleSource=(a:any)=>users.some(u=>u.id===a.user_id&&u.employment_role==="strutturato"&&normalizedService(u)==="anestesia");
+          const fridayNight=priorAssignments.find(a=>a.shift_date===friday&&String(a.short_name||"").toUpperCase()==="N"&&eligibleSource(a));
+          const saturdayGuard=allAssignments().find(a=>a.shift_date===saturday&&String(a.short_name||"").toUpperCase()==="G"&&eligibleSource(a));
           const dependencies=[{source:fridayNight,code:"G",label:"N del venerdì"},{source:saturdayGuard,code:"N",label:"G del sabato"}]
             .flatMap(dependency=>{
               if(!dependency.source)return [];
               const target=users.find(u=>u.id===dependency.source.user_id);
-              // The rule is scoped to structured staff in the Anestesia service only.
-              if(!target||target.employment_role!=="strutturato"||normalizedService(target)!=="anestesia")return [];
+              if(!target)return [];
               return [{...dependency,target}];
             });
           if(dependencies.length===2&&dependencies[0].target.id===dependencies[1].target.id){
