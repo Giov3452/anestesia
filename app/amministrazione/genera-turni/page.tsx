@@ -280,6 +280,7 @@ export default function GenerateShifts(){
         for(const request of ((req||[]) as any[]).filter(r=>r.request_date===date&&requestedWorkCode(r))){
           const target=users.find(u=>u.id===request.user_id),code=requestedWorkCode(request);
           if(!target||!defs.some(d=>d.short_name===code)){conflict(date,"Turno richiesto "+(code||"")+": utente o definizione turno non disponibile");continue;}
+          if(["M1","M2","M3"].includes(code)&&!enabled("weekday_morning_rooms")){conflict(date,target.username+": turno "+code+" richiesto ma le sale mattutine non sono attive");continue;}
           const already=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
           if(already){if(already.user_id!==target.id)conflict(date,target.username+": richiesto "+code+", ma il turno è già assegnato a un altro utente");continue;}
           if(hasAnyWork(target.id,date)||hardBlocked(target,date,code)){conflict(date,target.username+": impossibile assegnare il turno richiesto "+code+" per conflitto con altri vincoli o turni già presenti");continue;}
