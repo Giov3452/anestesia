@@ -195,6 +195,17 @@ export default function GenerateShifts(){
       const normalizedService=(u:User)=>String(u.service||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
       const requiredServiceForShift=(code:string)=>["GRia","NRia","MRia","RP"].includes(code)?"rianimazione":code==="E"?"any":"anestesia";
       const compiledRules:ParsedGeneratorRule[]=rules.filter(r=>r.enabled).map(r=>getParsedRule(r)).filter((r):r is ParsedGeneratorRule=>!!r);
+      const constraintEnabled=(id:number)=>rules.some(r=>r.id===id&&r.enabled);
+      const weekendPairEnabled=constraintEnabled(30);
+      const monthlyRissottiEnabled=constraintEnabled(32);
+      const monthlyFedericoEnabled=constraintEnabled(33);
+      const rnWeekendException=constraintEnabled(28);
+      const reperibilitaLimitationsEnabled=constraintEnabled(41);
+      const manualOnlyGmGpEnabled=constraintEnabled(42);
+      const minimizePorettiNightsEnabled=constraintEnabled(39);
+      const rissottiUser=users.find(u=>u.username.toLowerCase()==="mariangela_rissotti");
+      const federicoUser=users.find(u=>u.username.toLowerCase()==="federico_guardia");
+      const porettiUser=users.find(u=>u.username.toLowerCase()==="alessandro_poretti");
       const usernameMatches=(ruleName:string|null,username:string)=>!!ruleName&&ruleName.split("|").some(name=>username.toLowerCase().replaceAll("_"," ").trim()===name.toLowerCase().replaceAll("_"," ").trim());
       const textRule=(needle:string)=>rules.find(r=>r.enabled&&(`${r.name} ${r.description}`).toLowerCase().includes(needle.toLowerCase()));
       const restRule=rules.find(r=>r.code==="rest_after_night"&&r.enabled);
@@ -232,11 +243,13 @@ export default function GenerateShifts(){
       const daysBefore=(date:string,days:number)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-days);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
       const hasShiftOnDate=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name===code)||((old||[]) as any[]).some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name===code);
       const hadNight=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name==="N")||((old||[]) as any[]).some(a=>a.user_id===uid&&a.short_name==="N");
-      const hardBlocked=(u:User,date:string,code:string,allowMriaPair=false)=>{
-        if(u.employment_role==="gettonista")return true;
-        if(requiredServiceForShift(code)!=="any"&&normalizedService(u)!==requiredServiceForShift(code))return true;
-        if(vacation(u.id,date)||requestBlocksCode(reqFor(u.id,date),code))return true;
+      const hardBlocked=(u:User,date:string,code:string,allowMriaPair=false,allowGettonista=false)=>{
         const dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6,holiday=!!italianNationalHolidayName(date);
+        if(u.employment_role==="gettonista"&&!allowGettonista)return true;
+        const serviceRequirement=code==="RN"&&rnWeekendException&&[5,6].includes(dow)?"any":requiredServiceForShift(code);
+        if(serviceRequirement!=="any"&&normalizedService(u)!==serviceRequirement)return true;
+        if(manualOnlyGmGpEnabled&&["GM","GP"].includes(code))return true;
+        if(vacation(u.id,date)||requestBlocksCode(reqFor(u.id,date),code))return true;
         if(u.employment_role==="part_time"&&partTimeDaysLimited&&!([1,2,3].includes(dow)))return true;
         if(u.employment_role==="part_time"&&partTimeNoGN&&["G","N"].includes(code))return true;
         if(rissottiRule&&rissottiUser?.id===u.id&&["G","N"].includes(code))return true;
@@ -261,17 +274,64 @@ export default function GenerateShifts(){
             return false;
           }))return true;
         }
-        if(hasAnyWork(u.id,date)){
-          const sameDayWork=allAssignments().filter(a=>a.user_id===u.id&&a.shift_date===date&&a.short_name!=="SN");
-          const isMriaPair=allowMriaPair&&code==="RP"&&sameDayWork.length===1&&sameDayWork[0].short_name==="MRia";
-          if(!isMriaPair)return true;
+        const sameDayWork=allAssignments().filter(a=>a.user_id===u.id&&a.shift_date===date&&a.short_name!=="SN");
+        const onCallCodes=["RG","RN","RP"];
+        const institutionalExclusions=["G","GRia","N","NRia"];
+        const existingOnCall=sameDayWork.filter(a=>onCallCodes.includes(a.short_name));
+        const existingInstitutional=sameDayWork.filter(a=>!onCallCodes.includes(a.short_name));
+        const isOnCall=onCallCodes.includes(code);
+        if(reperibilitaLimitationsEnabled){
+          if(isOnCall&&sameDayWork.some(a=>institutionalExclusions.includes(a.short_name)))return true;
+          if(institutionalExclusions.includes(code)&&existingOnCall.length>0)return true;
         }
+        if(isOnCall){
+          const complementaryRgRn=["RG","RN"].includes(code)&&existingOnCall.length===1&&["RG","RN"].includes(existingOnCall[0].short_name)&&code!==existingOnCall[0].short_name;
+          if(existingOnCall.length>0&&!complementaryRgRn)return true;
+        }else if(existingInstitutional.length>0)return true;
         if((weekend||holiday)&&["M1","M2","M3","Mo1","Mo2","MRia"].includes(code))return true;
         return false;
       };
-      const score=(u:User,date:string,code:string)=>{const target=targetHours(u),projected=currentHours(u.id)+duration(code);let n=(target-projected)*8;const sameCode=allAssignments().filter(a=>a.user_id===u.id&&a.short_name===code).length;const counts=users.filter(x=>normalizedService(x)==="anestesia").map(x=>allAssignments().filter(a=>a.user_id===x.id&&a.short_name===code).length);n-=sameCode*30;n-=Math.max(0,(Math.max(0,...counts))-sameCode)*10;const pd=previousDay(date);if(allAssignments().some(a=>a.user_id===u.id&&a.shift_date===pd))n-=12;const dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6;if(weekend&&weekendFairnessRule){const candidates=users.filter(x=>!hardBlocked(x,date,code));const minWeekend=Math.min(...candidates.map(x=>weekendCount(x.id)),weekendCount(u.id));n-=(weekendCount(u.id)-minWeekend)*120;n-=weekendShiftCount(u.id)*20;}return n+Math.random();};
+      const score=(u:User,date:string,code:string)=>{const target=targetHours(u),projected=currentHours(u.id)+duration(code);let n=(target-projected)*8;if(minimizePorettiNightsEnabled&&code==="N"&&u.id===porettiUser?.id)n-=100000;const sameCode=allAssignments().filter(a=>a.user_id===u.id&&a.short_name===code).length;const counts=users.filter(x=>normalizedService(x)==="anestesia").map(x=>allAssignments().filter(a=>a.user_id===x.id&&a.short_name===code).length);n-=sameCode*30;n-=Math.max(0,(Math.max(0,...counts))-sameCode)*10;const pd=previousDay(date);if(allAssignments().some(a=>a.user_id===u.id&&a.shift_date===pd))n-=12;const dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6;if(weekend&&weekendFairnessRule){const candidates=users.filter(x=>!hardBlocked(x,date,code));const minWeekend=Math.min(...candidates.map(x=>weekendCount(x.id)),weekendCount(u.id));n-=(weekendCount(u.id)-minWeekend)*120;n-=weekendShiftCount(u.id)*20;}return n+Math.random();};
       const add=(u:User,date:string,code:string,notes?:string)=>{const d=defs.find(x=>x.short_name===code);if(!d)return false;added.push({user_id:u.id,shift_date:date,short_name:code,shift_type:d.shift_type||null,source:"automatic",status:"draft",generation_batch:batch,notes:notes||null});return true;};
-      const choose=(date:string,code:string)=>users.filter(u=>!hardBlocked(u,date,code)).sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
+      const choose=(date:string,code:string)=>{
+        const regular=users.filter(u=>u.employment_role!=="gettonista"&&!hardBlocked(u,date,code));
+        if(regular.length)return regular.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
+        const regularUsers=users.filter(u=>u.employment_role!=="gettonista");
+        const allRegularSaturated=regularUsers.length>0&&regularUsers.every(u=>currentHours(u.id)>=targetHours(u)-0.001);
+        if(!allRegularSaturated)return null;
+        const cause=({giorno:["G","GRia","RG"],mattina:["M1","M2","M3","Mo1","Mo2","MRia","FT","FT2"],pomeriggio:["P","GP","RP"],notte:["N","NRia","RN"]} as Record<string,string[]>);
+        const expectedCause=Object.keys(cause).find(k=>cause[k].includes(code));
+        const availableGettonisti=users.filter(u=>u.employment_role==="gettonista"&&!hardBlocked(u,date,code,false,true)
+          &&gettonistaAvailability.some(a=>a.user_id===u.id&&a.availability_date===date&&(a.cause==="giorno"||a.cause===expectedCause)));
+        return availableGettonisti.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
+      };
+      const weekendFridays=Array.from({length:daysInMonth},(_,i)=>iso(y,m,i+1)).filter(date=>new Date(date+"T00:00:00").getDay()===5&&Number(date.slice(-2))<daysInMonth);
+      const specialWeekendUsers=new Map<string,User>();
+      let rissottiWeekendCount=0,federicoWeekendCount=0;
+      weekendFridays.forEach((friday,index)=>{
+        if(monthlyRissottiEnabled&&rissottiUser&&rissottiWeekendCount<2&&index%2===0){specialWeekendUsers.set(friday,rissottiUser);rissottiWeekendCount++;}
+        else if(monthlyFedericoEnabled&&federicoUser&&federicoWeekendCount<1&&index===1){specialWeekendUsers.set(friday,federicoUser);federicoWeekendCount++;}
+      });
+      const hasOnCallPreviousWeekend=(uid:string,friday:string)=>{
+        const priorFriday=daysBefore(friday,7),priorSaturday=iso(Number(priorFriday.slice(0,4)),Number(priorFriday.slice(5,7))-1,Number(priorFriday.slice(8,10))+1);
+        return allAssignments().some(a=>a.user_id===uid&&[priorFriday,priorSaturday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
+      };
+      const addWeekendPair=(u:User,date:string)=>{
+        const assigned=allAssignments().filter(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
+        if(assigned.some(a=>a.user_id!==u.id)){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano già assegnati a medici differenti");return false;}
+        for(const code of ["RG","RN"]){
+          const existingCode=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
+          if(existingCode){if(existingCode.user_id!==u.id){conflict(date,code+": assegnazione manuale incompatibile con il medico previsto per RG+RN");return false;}continue;}
+          if(hardBlocked(u,date,code)){conflict(date,u.username+": impossibile assegnare "+code+" nel blocco di reperibilità weekend");return false;}
+          add(u,date,code,"Reperibilità weekend: blocco di 24 ore composto da RG (12 h) + RN (12 h)");
+        }
+        return true;
+      };
+      const chooseWeekendUser=(date:string,excludedUserId:string|null)=>{
+        return users.filter(u=>u.employment_role!=="gettonista"&&u.id!==excludedUserId&&!hasOnCallPreviousWeekend(u.id,date)
+          &&!hardBlocked(u,date,"RG")&&!hardBlocked(u,date,"RN"))
+          .sort((a,b)=>score(b,date,"RG")-score(a,date,"RG"))[0]||null;
+      };
       // Multi-start optimization: generate several valid candidate calendars and retain the one
       // that best balances theoretical hours, weekend duties and shift types. Hard constraints are
       // enforced during every candidate build; unresolved assignments carry a very large penalty.
@@ -285,7 +345,7 @@ export default function GenerateShifts(){
           if(["M1","M2","M3"].includes(code)&&!enabled("weekday_morning_rooms")){conflict(date,target.username+": turno "+code+" richiesto ma le sale mattutine non sono attive");continue;}
           const already=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
           if(already){if(already.user_id!==target.id)conflict(date,target.username+": richiesto "+code+", ma il turno è già assegnato a un altro utente");continue;}
-          if(hasAnyWork(target.id,date)||hardBlocked(target,date,code)){conflict(date,target.username+": impossibile assegnare il turno richiesto "+code+" per conflitto con altri vincoli o turni già presenti");continue;}
+          if(hardBlocked(target,date,code)){conflict(date,target.username+": impossibile assegnare il turno richiesto "+code+" per conflitto con altri vincoli o turni già presenti");continue;}
           add(target,date,code,"Richiesta turno specifico");
         }
         if(mo1Rule&&mo1User&&!weekend&&!holiday){if(!hardBlocked(mo1User,date,"Mo1"))add(mo1User,date,"Mo1","Vincolo automatico: Mo1");else conflict(date,`Mo1 non assegnabile a ${mo1User.username}`);}
@@ -307,6 +367,19 @@ export default function GenerateShifts(){
           }
         }
         if(endoscopyRule&&dow===4&&!holiday&&!allAssignments().some(a=>a.shift_date===date&&a.short_name==="E")){const e=choose(date,"E");if(e)add(e,date,"E","Vincolo automatico: Endoscopia");else conflict(date,"Endoscopia E non assegnabile");}
+        // Ogni blocco di reperibilità del weekend è composto da RG + RN (12 h ciascuno)
+        // assegnati allo stesso medico nella stessa giornata. Il sabato cambia medico,
+        // salvo i weekend completi riservati alle due eccezioni mensili.
+        if(weekendPairEnabled&&(dow===5||dow===6)){
+          const friday=dow===5?date:daysBefore(date,1);
+          const specialUser=specialWeekendUsers.get(friday)||null;
+          const fridayAssigned=allAssignments().find(a=>a.shift_date===friday&&["RG","RN"].includes(a.short_name));
+          const excluded=dow===6&&!specialUser?fridayAssigned?.user_id||null:null;
+          const target=specialUser||(dow===6&&fridayAssigned?users.find(u=>u.id===fridayAssigned.user_id)||null:chooseWeekendUser(date,excluded));
+          if(!target)conflict(date,"Reperibilità weekend RG+RN non assegnabile: nessun medico eleggibile");
+          else if(!specialUser&&hasOnCallPreviousWeekend(target.id,friday))conflict(date,target.username+": reperibilità già assegnata nel weekend precedente");
+          else addWeekendPair(target,date);
+        }
         const required:string[]=weekend?[]:["M1","M2","M3"];
         for(const rule of compiledRules){
           if(rule.kind!=="require_shift_daily"||!ruleAppliesOnDate(rule,date,holiday))continue;
@@ -408,13 +481,27 @@ export default function GenerateShifts(){
             excess=currentHours(recipient.id)-recipientTarget;
           }
         }
+        if(monthlyRissottiEnabled&&rissottiUser){
+          const completed=weekendFridays.filter(friday=>{
+            const saturday=iso(y,m,Number(friday.slice(8,10))+1);
+            return ["RG","RN"].every(code=>[friday,saturday].every(date=>allAssignments().some(a=>a.user_id===rissottiUser.id&&a.shift_date===date&&a.short_name===code)));
+          });
+          if(completed.length<2)conflict(endDate,rissottiUser.username+": assegnati "+completed.length+" weekend completi su 2 previsti");
+        }
+        if(monthlyFedericoEnabled&&federicoUser){
+          const completed=weekendFridays.filter(friday=>{
+            const saturday=iso(y,m,Number(friday.slice(8,10))+1);
+            return ["RG","RN"].every(code=>[friday,saturday].every(date=>allAssignments().some(a=>a.user_id===federicoUser.id&&a.shift_date===date&&a.short_name===code)));
+          });
+          if(completed.length<1)conflict(endDate,federicoUser.username+": assegnato "+completed.length+" weekend completo su 1 previsto");
+        }
         let objective=0;
-        for(const u of users.filter(x=>normalizedService(x)==="anestesia")){
+        for(const u of users.filter(x=>x.employment_role!=="gettonista")){
           const target=targetHours(u);
           const delta=currentHours(u.id)-target;
           objective+=Math.pow(delta/Math.max(target,40),2)*1000;
         }
-        const weekendEligible=users.filter(u=>normalizedService(u)==="anestesia"&&u.employment_role!=="part_time"&&u.id!==rissottiUser?.id);
+        const weekendEligible=users.filter(u=>normalizedService(u)==="anestesia"&&u.employment_role!=="part_time"&&u.employment_role!=="gettonista");
         if(weekendEligible.length){
           const counts=weekendEligible.map(u=>weekendCount(u.id));
           const avg=counts.reduce((a,b)=>a+b,0)/counts.length;
