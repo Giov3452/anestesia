@@ -450,7 +450,7 @@ export default function GenerateShifts(){
           const u=choose(date,code);
           if(u)add(u,date,code);else conflict(date,`Nessun candidato valido per ${code}`);
         }
-        // FT2 goes to Alessandro Poretti only after all other required daily shifts are covered.
+        // FT2 goes to Alessandro Poretti only after all other required daily shifts are covered (FT2 dependency rule).
         const ft2Rules=compiledRules.filter(rule=>rule.kind==="require_shift_for_user"&&rule.shiftCodes.some(code=>code.toUpperCase()==="FT2")&&rule.username);
         const processedFt2=new Set<string>();
         for(const rule of ft2Rules){
