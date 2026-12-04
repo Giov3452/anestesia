@@ -86,8 +86,9 @@ export default function Counters(){
    weekend,sundayHoliday};
  }).sort((a,b)=>Number(isGettonista(a))-Number(isGettonista(b))),[users,shifts,year,month]);
 
- const totals=useMemo(()=>rows.filter(r=>!isGettonista(r)).reduce((a,r)=>{
-  for(const k of ["theoretical","effective","eccesso","mattine","pomeriggi","ft","endoscopia","guardie","notti","mortara","ria","reperibilita","rg","rn","rp"] as const)a[k]+=r[k];
+ const totals=useMemo(()=>rows.reduce((a,r)=>{
+  for(const k of ["effective","mattine","pomeriggi","ft","endoscopia","guardie","notti","mortara","ria","reperibilita","rg","rn","rp"] as const)a[k]+=r[k];
+  if(!isGettonista(r)){a.theoretical+=r.theoretical;a.eccesso+=r.eccesso;}
   for(const k of ["mattineN","pomeriggiN","ftN","endoscopiaN","guardieN","nottiN","mortaraN","riaN","reperibilitaN","rgN","rnN","rpN","weekend","sundayHoliday"] as const)a[k]+=r[k];
   return a
  },{theoretical:0,effective:0,eccesso:0,mattine:0,mattineN:0,pomeriggi:0,pomeriggiN:0,ft:0,ftN:0,endoscopia:0,endoscopiaN:0,guardie:0,guardieN:0,notti:0,nottiN:0,mortara:0,mortaraN:0,ria:0,riaN:0,reperibilita:0,reperibilitaN:0,rg:0,rgN:0,rn:0,rnN:0,rp:0,rpN:0,weekend:0,sundayHoliday:0}),[rows]);
@@ -104,8 +105,8 @@ export default function Counters(){
    reperibilita:hours("RG","RN","RP"),reperibilitaN:turns("RG","RN","RP"),
    rg:hours("RG"),rgN:turns("RG"),rn:hours("RN"),rnN:turns("RN"),rp:hours("RP"),rpN:turns("RP"),weekend,sundayHoliday};
  }).sort((a,b)=>Number(isGettonista(a))-Number(isGettonista(b))),[users,shifts,year,month]);
- const riaTotals=useMemo(()=>riaRows.filter(r=>!isGettonista(r)).reduce((a,r)=>{
-  a.theoretical+=r.theoretical;a.effective+=r.effective;a.eccesso+=r.eccesso;
+ const riaTotals=useMemo(()=>riaRows.reduce((a,r)=>{
+  if(!isGettonista(r)){a.theoretical+=r.theoretical;a.eccesso+=r.eccesso;}a.effective+=r.effective;
   for(const k of ["endoscopia","mria","gria","nria","reperibilita","rg","rn","rp"] as const)a[k]+=r[k];
   for(const k of ["endoscopiaN","mriaN","griaN","nriaN","reperibilitaN","rgN","rnN","rpN","weekend","sundayHoliday"] as const)a[k]+=r[k];
   return a
