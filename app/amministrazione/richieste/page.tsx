@@ -80,7 +80,7 @@ export default function AdminRequests(){
     if(id!==selectedUserId)setSelectedUserId(id);
     const [profile,r,v,i,a,shiftDefs]=await Promise.all([
       s.from("profiles").select("employment_role").eq("id",id).single(),
-      s.from("requests").select("id,request_date,request_types,notes,created_at").eq("user_id",id).order("created_at",{ascending:false}),
+      s.from("requests").select("id,request_date,request_types,requested_shift,notes,created_at").eq("user_id",id).order("created_at",{ascending:false}),
       s.from("vacations").select("id,start_date,end_date,notes,created_at").eq("user_id",id).order("created_at",{ascending:false}),
       s.from("incentive_availability_requests").select("id,request_month,hours,notes,created_at").eq("user_id",id).order("created_at",{ascending:false}),
       s.from("gettonista_availability").select("id,availability_date,cause,notes,created_at").eq("user_id",id).order("availability_date",{ascending:true}),
