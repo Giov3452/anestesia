@@ -398,7 +398,8 @@ export default function GenerateShifts(){
           }
         }
         const assignedUsers=new Set(assigned.map(a=>a.user_id));
-        if(assigned.length===2&&assignedUsers.size===1)return true;\n        if(assignedUsers.size>1){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano assegnati a medici differenti");return false;}\n        if(assigned.length===1&&assigned[0].user_id!==u.id){conflict(date,"Reperibilità weekend RG+RN: una delle due reperibilità è già assegnata a un altro medico");return false;}
+        if(assigned.length===2&&assignedUsers.size===1)return true;
+        if(assignedUsers.size>1){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano assegnati a medici differenti");return false;}\n        if(assigned.length===1&&assigned[0].user_id!==u.id){conflict(date,"Reperibilità weekend RG+RN: una delle due reperibilità è già assegnata a un altro medico");return false;}
         for(const code of ["RG","RN"]){
           const existingCode=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
           if(existingCode){if(existingCode.user_id!==u.id){conflict(date,code+": assegnazione manuale incompatibile con il medico previsto per RG+RN");return false;}continue;}
