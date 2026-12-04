@@ -218,7 +218,10 @@ export default function GenerateShifts(){
       const targetHours=(u:User)=>baseTargetHours(u)+incentiveSurplusRequired(u.id);
       const canoviUser=users.find(u=>/mariangela_canovi/i.test(u.username));
       const hasAnyRequest=(uid:string,date:string)=>((req||[]) as any[]).some(r=>r.user_id===uid&&r.request_date===date);
-      const currentHours=(uid:string)=>allAssignments().filter(a=>a.user_id===uid&&!["SN","RC","RG","RN","RP","R","Rp"].includes(a.short_name)).reduce((sum,a)=>sum+duration(a.short_name),0);
+      const vacationHours=(uid:string)=>((vac||[]) as any[]).filter(v=>v.user_id===uid).reduce((total,v)=>{const from=v.start_date>startDate?v.start_date:startDate,to=v.end_date<endDate?v.end_date:endDate;if(from>to)return total;const [fy,fm,fd]=from.split("-").map(Number),[ty,tm,td]=to.split("-").map(Number);const days=Math.floor((Date.UTC(ty,tm-1,td)-Date.UTC(fy,fm-1,fd))/86400000)+1;return total+days*7.6;},0);
+      // Il monte ore individuale include anche le ferie già registrate (7,6 h per giorno),
+      // così il generatore assegna meno turni a chi è assente per ferie.
+      const currentHours=(uid:string)=>allAssignments().filter(a=>a.user_id===uid&&!["SN","RC","RG","RN","RP","R","Rp"].includes(a.short_name)).reduce((sum,a)=>sum+duration(a.short_name),0)+vacationHours(uid);
       const previousDay=(date:string)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-1);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
       const daysBefore=(date:string,days:number)=>{const d=new Date(date+"T00:00:00");d.setDate(d.getDate()-days);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
       const hasShiftOnDate=(uid:string,date:string,code:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name===code)||((old||[]) as any[]).some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name===code);
