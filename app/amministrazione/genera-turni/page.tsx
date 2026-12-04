@@ -284,7 +284,9 @@ export default function GenerateShifts(){
         if(u.employment_role==="part_time"&&partTimeNoGN&&["G","N"].includes(code))return true;
         if(rissottiRule&&rissottiUser?.id===u.id&&["G","N"].includes(code))return true;
         if(mo1Rule&&mo1User&&code==="Mo1"&&u.id!==mo1User.id)return true;
-        if(mo1Rule&&mo1User&&code!=="Mo1"&&u.id===mo1User.id)return true;
+        // The Mo1 assignment reserves Rissotti only on its applicable weekdays;
+        // it must not block her explicitly required full-weekend RG+RN exception.
+        if(mo1Rule&&mo1User&&code!=="Mo1"&&u.id===mo1User.id&&dow>=1&&dow<=5&&!holiday)return true;
         if(mo2Rule&&code==="Mo2"&&!(dow>=1&&dow<=3))return true;
         if(endoscopyRule&&code==="E"&&dow!==4)return true;
         if(ftRule&&code==="FT"&&(dow===0||dow===6))return true;
