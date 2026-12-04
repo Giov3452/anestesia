@@ -219,6 +219,7 @@ export default function GenerateShifts(){
       const constraintEnabled=(id:number)=>rules.some(r=>r.id===id&&r.enabled);
       const weekendPairEnabled=constraintEnabled(30);
       const maxWeekendOnCallHoursEnabled=constraintEnabled(35);
+      const weekend4DependencyEnabled=constraintEnabled(46);
       const monthlyRissottiEnabled=constraintEnabled(32);
       const monthlyFedericoEnabled=constraintEnabled(33);
       const rnWeekendException=constraintEnabled(28);
@@ -433,6 +434,38 @@ export default function GenerateShifts(){
             if(!target)conflict(date,"Reperibilità weekend RG+RN non assegnabile: nessun medico eleggibile");
             else if(!specialUser&&hasOnCallPreviousWeekend(target.id,friday))conflict(date,target.username+": reperibilità già assegnata nel weekend precedente");
             else addWeekendPair(target,date);
+          }
+        }
+        // Week-end 4: in Anestesia, Friday N maps to Sunday G, while Saturday G maps to Sunday N.
+        // The source shifts must belong to structured Anestesia staff; existing manual Sunday assignments are preserved and checked.
+        if(weekend4DependencyEnabled&&dow===0&&normalizedService(users.find(u=>u.service&&String(u.service).toLowerCase().includes("anestesia"))||({service:"anestesia"} as User))==="anestesia"){
+          const friday=daysBefore(date,2),saturday=daysBefore(date,1);
+          const priorAssignments=allAssignments().concat((priorOnCall||[]) as any[]);
+          const fridayNight=priorAssignments.find(a=>a.shift_date===friday&&a.short_name.toUpperCase()==="N");
+          const saturdayGuard=allAssignments().find(a=>a.shift_date===saturday&&a.short_name.toUpperCase()==="G");
+          const dependencies=[{source:fridayNight,code:"G",label:"N del venerdì"},{source:saturdayGuard,code:"N",label:"G del sabato"}];
+          const targetIds=dependencies.filter(x=>x.source).map(x=>x.source.user_id);
+          if(targetIds.length===2&&targetIds[0]===targetIds[1]){
+            conflict(date,"Week-end 4: lo stesso dipendente risulta assegnato a N venerdì e G sabato; non può ricevere sia G sia N domenica.");
+          }else{
+            for(const dependency of dependencies){
+              if(!dependency.source){conflict(date,"Week-end 4: manca l'assegnazione di "+dependency.label+" necessaria per determinare "+dependency.code+" domenica.");continue;}
+              const target=users.find(u=>u.id===dependency.source.user_id);
+              if(!target||target.employment_role!=="strutturato"||normalizedService(target)!=="anestesia"){
+                conflict(date,"Week-end 4: "+dependency.label+" non è assegnato a un dipendente strutturato di Anestesia; impossibile assegnare "+dependency.code+" domenica.");
+                continue;
+              }
+              const existing=allAssignments().find(a=>a.shift_date===date&&a.short_name.toUpperCase()===dependency.code);
+              if(existing){
+                if(existing.user_id!==target.id)conflict(date,"Week-end 4: "+dependency.code+" domenica è assegnato a un utente diverso da quello previsto ("+target.username+").");
+                continue;
+              }
+              if(hardBlocked(target,date,dependency.code)){
+                conflict(date,"Week-end 4: "+dependency.code+" domenica non assegnabile a "+target.username+" per incompatibilità con un altro turno o vincolo.");
+                continue;
+              }
+              add(target,date,dependency.code,"Vincolo Week-end 4: "+dependency.label+" → "+dependency.code+" domenica");
+            }
           }
         }
         const required:string[]=weekend?[]:["M1","M2","M3"];
