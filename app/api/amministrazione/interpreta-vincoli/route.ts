@@ -163,7 +163,7 @@ export async function POST(request: Request) {
       // Deterministic engine implementations for the constraints whose semantics
       // are handled directly by the monthly scheduler. Keep these out of the AI's
       // unsupported bucket; the scheduler applies the corresponding rule IDs.
-      const implementedConstraintIds = new Set([8,28,30,32,33,35,36,37,38,39,41,42,46]);
+      const implementedConstraintIds = new Set([8,28,30,32,33,35,36,37,38,39,41,42]);
       if (implementedConstraintIds.has(Number(constraint.id))) {
         Object.assign(safeRule, {
           version:1,status:"supported",kind:"fair_distribution",shiftCodes:[],count:null,
