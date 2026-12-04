@@ -123,6 +123,18 @@ export async function POST(request: Request) {
         // Prefer pairing RP with the same user as MRia, but allow fallback assignment.
         Object.assign(safeRule, {status:"supported",kind:"prefer_same_user_shift",shiftCodes:["RP","MRia"],count:null,weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,rationale:constraint.description});
       }
+      // Deterministic engine implementations for the constraints whose semantics
+      // are handled directly by the monthly scheduler. Keep these out of the AI's
+      // unsupported bucket; the scheduler applies the corresponding rule IDs.
+      const implementedConstraintIds = new Set([8,28,30,32,33,36,37,38,39,41,42]);
+      if (implementedConstraintIds.has(Number(constraint.id))) {
+        Object.assign(safeRule, {
+          version:1,status:"supported",kind:"fair_distribution",shiftCodes:[],count:null,
+          weekdays:null,excludeHolidays:false,username:null,employmentRoles:[],service:null,
+          allowedWeekdays:null,maxPerUserDay:null,afterShiftCodes:[],unsupportedReason:null,
+          rationale:String(constraint.description || constraint.name || "Vincolo gestito dal motore turni.")
+        });
+      }
       const unsupported =
         (safeRule.kind === "require_shift_daily" && (!safeRule.shiftCodes.length || ((safeRule.count ?? 1) > 1 && safeRule.shiftCodes.length < (safeRule.count ?? 1)) || safeRule.username !== null || safeRule.employmentRoles.length > 0)) ||
         (safeRule.kind === "require_shift_for_user" && (!safeRule.username || !safeRule.shiftCodes.length)) ||
@@ -134,7 +146,7 @@ export async function POST(request: Request) {
         safeRule.kind === "unknown" ||
         (safeRule.kind === "incentive_surplus" && (!Number.isFinite(safeRule.count) || (safeRule.count ?? 0) < 0)) ||
         (safeRule.kind === "fair_distribution" && !/weekend|fine settimana|sabato|domenica/i.test(String((active as any[]).find((r:any)=>r.id===constraint.id)?.name||"")+" "+String((active as any[]).find((r:any)=>r.id===constraint.id)?.description||"")));
-      if (unsupported) {
+      if (unsupported && !implementedConstraintIds.has(Number(constraint.id))) {
         safeRule.status = "needs_review";
         safeRule.unsupportedReason = safeRule.unsupportedReason || "La regola richiede parametri mancanti o una funzione non ancora implementata nel motore.";
       }
