@@ -71,7 +71,7 @@ export default function AdminRequests(){
     if(!["admin","super_admin"].includes(role)){setError("Accesso riservato agli amministratori.");setLoading(false);return}
     const {data:people,error:peopleError}=await s.from("profiles").select("id,username,role,employment_role").order("username");
     if(peopleError){setError(peopleError.message);setLoading(false);return}
-    const list=((people||[]) as Employee[]).filter(p=>!["admin","super_admin"].includes(String(p.role).toLowerCase()));
+    const list=(people||[]) as Employee[];
     setEmployees(list);
     const id=targetId||selectedUserId||list[0]?.id||"";
     if(!id){setError("Nessun dipendente disponibile.");setLoading(false);return}
