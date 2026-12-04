@@ -71,7 +71,7 @@ export default function Requests(){
       s.from("gettonista_availability").select("id,availability_date,cause,notes,created_at").eq("user_id",user.id).order("availability_date",{ascending:true}),
       s.from("shift_definitions").select("short_name").order("short_name")
     ]);
-    setShiftOptions((shiftDefs.data||[]).map((x:any)=>String(x.short_name)).filter(Boolean));
+    setShiftOptions((shiftDefs.data||[]).map((x:any)=>String(x.short_name)).filter((code:string)=>Boolean(code)&&!["SN","RC","R","Rp"].includes(code)));
     setEmploymentRole(profile.data?.employment_role||"");
     if(r.error||v.error||i.error||a.error)setError(r.error?.message||v.error?.message||i.error?.message||a.error?.message||"Impossibile caricare le richieste.");
     else{setRequests((r.data||[]) as RequestRow[]);setVacations((v.data||[]) as VacationRow[]);setIncentives((i.data||[]) as IncentiveRow[]);setAvailability((a.data||[]) as AvailabilityRow[])}
@@ -105,7 +105,7 @@ export default function Requests(){
     }
   }
 
-  function toggleType(value:string){if(value==="lavorare"||value==="non_lavorare")setSelectedShift("");setSelected(current=>{const exists=current.includes(value);if(exists)return current.filter(x=>x!==value);if(value==="lavorare")return [...current.filter(x=>!["non_lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];if(value==="non_lavorare")return [...current.filter(x=>!["lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];return [...current.filter(x=>x!=="non_lavorare"),value]})}
+  function toggleType(value:string){if(["lavorare","non_lavorare","guardia","mattina","pomeriggio","notte"].includes(value))setSelectedShift("");setSelected(current=>{const exists=current.includes(value);if(exists)return current.filter(x=>x!==value);if(value==="lavorare")return [...current.filter(x=>!["non_lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];if(value==="non_lavorare")return [...current.filter(x=>!["lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];if(["guardia","mattina","pomeriggio","notte"].includes(value))return [...current.filter(x=>x!=="lavorare"),value];return [...current.filter(x=>x!=="non_lavorare"),value]})}
   const requestTypesForSave=(values:string[],shift:string)=>[...values.filter(x=>x!=="lavorare"),...(values.includes("lavorare")&&shift?[`turno:${shift}`]:[])];
 
   function addDate(){
