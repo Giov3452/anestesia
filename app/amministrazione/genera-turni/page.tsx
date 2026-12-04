@@ -438,7 +438,7 @@ export default function GenerateShifts(){
         }
         // Week-end 4: in Anestesia, Friday N maps to Sunday G, while Saturday G maps to Sunday N.
         // The source shifts must belong to structured Anestesia staff; existing manual Sunday assignments are preserved and checked.
-        if(weekend4DependencyEnabled&&dow===0&&normalizedService(users.find(u=>u.service&&String(u.service).toLowerCase().includes("anestesia"))||({service:"anestesia"} as User))==="anestesia"){
+        if(weekend4DependencyEnabled&&dow===0){
           const friday=daysBefore(date,2),saturday=daysBefore(date,1);
           const priorAssignments=allAssignments().concat((priorOnCall||[]) as any[]);
           const fridayNight=priorAssignments.find(a=>a.shift_date===friday&&a.short_name.toUpperCase()==="N");
