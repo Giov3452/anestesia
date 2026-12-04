@@ -8,15 +8,15 @@ import {createClient} from "@/lib/supabase/client";
 import BackButton from "@/app/components/BackButton";
 
 const types=[["non_lavorare","Non lavorare"],["guardia","Guardia"],["mattina","Mattina"],["pomeriggio","Pomeriggio"],["notte","Notte"],["lavorare","Lavorare"],["reperibilita","Non effettuare reperibilità"]] as const;
-type RequestRow={id:number;request_date:string;request_types:string[];notes:string|null;created_at:string};
+type RequestRow={id:number;request_date:string;request_types:string[];requested_shift:string|null;notes:string|null;created_at:string};
 type VacationRow={id:number;start_date:string;end_date:string;notes:string|null;created_at:string};
 type IncentiveRow={id:number;request_month:string;hours:number;notes:string|null;created_at:string};
 type AvailabilityRow={id:number;availability_date:string;cause:"giorno"|"mattina"|"pomeriggio"|"notte";notes:string|null;created_at:string};
 type HistoryRow={kind:"desiderata"|"ferie"|"incentivo"|"disponibilita";id:number;created_at:string;dateLabel:string;detail:string};
-type DraftDate={date:string;types:string[]};
+type DraftDate={date:string;types:string[];requestedShift?:string|null};
 type DraftAvailability={date:string;cause:"giorno"|"mattina"|"pomeriggio"|"notte"};
 
-const typeLabel=(value:string)=>value.startsWith("turno:")?`Lavorare: ${value.slice(6)}`:types.find(([key])=>key===value)?.[1]||value;
+const typeLabel=(value:string)=>types.find(([key])=>key===value)?.[1]||value;
 const causes=[["giorno","Giorno"],["mattina","Mattina"],["pomeriggio","Pomeriggio"],["notte","Notte"]] as const;
 const causeLabel=(value:string)=>causes.find(([key])=>key===value)?.[1]||value;
 const isGettonistaRole=(value:string)=>value.trim().toLowerCase().includes("gettonista");
@@ -113,7 +113,7 @@ export default function AdminRequests(){
     setMessage("");setError("");setEditing(row);setOpen(row.kind);
     if(row.kind==="desiderata"){
       const item=requests.find(x=>x.id===row.id);if(!item)return;
-      const requestedType=(item.request_types||[]).find((x:string)=>x.startsWith("turno:"));setDate(item.request_date);setSelected([...(item.request_types||[]).filter((x:string)=>!x.startsWith("turno:")),...(requestedType?["lavorare"]:[])]);setSelectedShift(requestedType?.slice(6)||"");setNotes(item.notes||"");setDates([]);
+      setDate(item.request_date);setSelected(item.request_types||[]);setSelectedShift(item.requested_shift||"");setNotes(item.notes||"");setDates([]);
     }else{
       const item=vacations.find(x=>x.id===row.id);if(!item)return;
       setVacStart(item.start_date);setVacEnd(item.end_date);setVacNotes(item.notes||"");
@@ -121,13 +121,13 @@ export default function AdminRequests(){
   }
 
   function toggleType(value:string){if(["lavorare","non_lavorare","guardia","mattina","pomeriggio","notte"].includes(value))setSelectedShift("");setSelected(current=>{const exists=current.includes(value);if(exists)return current.filter(x=>x!==value);if(value==="lavorare")return [...current.filter(x=>!["non_lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];if(value==="non_lavorare")return [...current.filter(x=>!["lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];if(["guardia","mattina","pomeriggio","notte"].includes(value))return [...current.filter(x=>x!=="lavorare"),value];return [...current.filter(x=>x!=="non_lavorare"),value]})}
-  const requestTypesForSave=(values:string[],shift:string)=>[...values.filter(x=>x!=="lavorare"),...(values.includes("lavorare")&&shift?[`turno:${shift}`]:[])];
+  const requestTypesForSave=(values:string[])=>values;
 
   function addDate(){
     setError("");
     if(!date||!selected.length||(selected.includes("lavorare")&&!selectedShift)){setError("Seleziona una data, una tipologia e il turno da richiedere.");return}
     if(dates.some(item=>item.date===date)){setError("Questa data è già presente nella richiesta.");return}
-    setDates(current=>[...current,{date,types:requestTypesForSave(selected,selectedShift)}].sort((a,b)=>a.date.localeCompare(b.date)));setDate("");
+    setDates(current=>[...current,{date,types:requestTypesForSave(selected),requestedShift:selected.includes("lavorare")?selectedShift:null}].sort((a,b)=>a.date.localeCompare(b.date)));setDate("");
   }
 
   async function saveDesiderata(){
@@ -137,13 +137,13 @@ export default function AdminRequests(){
     const targetId=selectedUserId;if(!targetId){setError("Seleziona un dipendente.");setSaving(false);return}
     if(editing?.kind==="desiderata"){
       if(!date||!selected.length||(selected.includes("lavorare")&&!selectedShift)){setError("Seleziona una data, una tipologia e il turno da richiedere.");setSaving(false);return}
-      const {error:e}=await s.from("requests").update({request_date:date,request_types:requestTypesForSave(selected,selectedShift),notes:notes||null,updated_at:new Date().toISOString()}).eq("id",editing.id).eq("user_id",targetId);
+      const {error:e}=await s.from("requests").update({request_date:date,request_types:requestTypesForSave(selected),requested_shift:selected.includes("lavorare")?selectedShift:null,notes:notes||null,updated_at:new Date().toISOString()}).eq("id",editing.id).eq("user_id",targetId);
       if(e){setError(e.message);setSaving(false);return}
     }else{
-      const pending=[...dates];if(date)pending.push({date,types:requestTypesForSave(selected,selectedShift)});
+      const pending=[...dates];if(date)pending.push({date,types:requestTypesForSave(selected),requestedShift:selected.includes("lavorare")?selectedShift:null});
       const uniqueDates=pending.filter((item,index,arr)=>arr.findIndex(x=>x.date===item.date)===index);
-      if(!uniqueDates.length||uniqueDates.some(item=>!item.types.length||(item.types.includes("lavorare")&&!item.types.some(x=>x.startsWith("turno:"))))){setError("Ogni giorno deve avere almeno una tipologia e il turno richiesto per la voce Lavorare.");setSaving(false);return}
-      const {error:e}=await s.from("requests").upsert(uniqueDates.map(item=>({user_id:targetId,request_date:item.date,request_types:item.types,notes:notes||null})),{onConflict:"user_id,request_date"});
+      if(!uniqueDates.length||uniqueDates.some(item=>!item.types.length||(item.types.includes("lavorare")&&!item.requestedShift))){setError("Ogni giorno deve avere almeno una tipologia e il turno richiesto per la voce Lavorare.");setSaving(false);return}
+      const {error:e}=await s.from("requests").upsert(uniqueDates.map(item=>({user_id:targetId,request_date:item.date,request_types:item.types,requested_shift:item.requestedShift||null,notes:notes||null})),{onConflict:"user_id,request_date"});
       if(e){setError(e.message);setSaving(false);return}
     }
     await load();setSaving(false);resetModal();setMessage(editing?"Desiderata modificata correttamente.":"Desiderate inviate correttamente.");
