@@ -291,6 +291,16 @@ export default function GenerateShifts(){
         // FT2 is a weekday-only, non-holiday shift; it is assigned only after daily anesthesia coverage.
         if(code==="FT2"&&(dow===0||dow===6||holiday))return true;
         if(restRule&&hadNight(u.id,previousDay(date)))return true;
+        // Protect Federico's mandatory TDL on the following weekday: do not assign
+        // him an automatic N the previous day if that would trigger mandatory rest.
+        if(code==="N"&&federicoUser?.id===u.id){
+          const nextDate=daysBefore(date,-1),nextHoliday=!!italianNationalHolidayName(nextDate);
+          const tdlRequiredNextDay=compiledRules.some(rule=>rule.kind==="require_shift_for_user"
+            &&rule.shiftCodes.some(value=>value.toUpperCase()==="TDL")
+            &&usernameMatches(rule.username,u.username)
+            &&ruleAppliesOnDate(rule,nextDate,nextHoliday));
+          if(tdlRequiredNextDay)return true;
+        }
         for(const rule of compiledRules){
           if(!ruleAppliesOnDate(rule,date,holiday))continue;
           const roleMatch=rule.employmentRoles.length===0||rule.employmentRoles.includes(u.employment_role);
