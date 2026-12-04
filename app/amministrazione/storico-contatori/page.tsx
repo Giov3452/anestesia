@@ -10,12 +10,14 @@ import {monthNames,theoreticalMonthlyHours} from "@/lib/calendar";
 
 type User={id:string;username:string;email:string;role:string;employment_role:string;service:string};
 type Shift={user_id:string;short_name:string;duration_minutes:number};
+type Vacation={user_id:string;start_date:string;end_date:string};
+const vacationDaysInMonth=(items:Vacation[],userId:string,year:number,month:number)=>{const monthStart=new Date(year,month,1),monthEnd=new Date(year,month+1,0);return items.filter(v=>v.user_id===userId).reduce((total,v)=>{const start=new Date(v.start_date+"T12:00:00"),end=new Date(v.end_date+"T12:00:00");const from=start>monthStart?start:monthStart,to=end<monthEnd?end:monthEnd;if(from>to)return total;return total+Math.floor((to.getTime()-from.getTime())/86400000)+1},0)};
 const SALMON="#f7c9c1",OCRA="#e7c56a",GREEN="#c8e6c9",YELLOW="#fff3b0",BLUE="#cfe8ff";
 const fmt=(n:number)=>n.toFixed(2).replace(".",",");
 const roleLabel=(r:string)=>r==="calabria"?"Calabria":r==="part_time"?"Part-time":r==="gettonista"?"Gettonista":"Strutturato";
 
 export default function HistoricalCounters(){
- const [authorized,setAuthorized]=useState<boolean|null>(null),[users,setUsers]=useState<User[]>([]),[shifts,setShifts]=useState<Shift[]>([]),[error,setError]=useState("");
+ const [authorized,setAuthorized]=useState<boolean|null>(null),[users,setUsers]=useState<User[]>([]),[shifts,setShifts]=useState<Shift[]>([]),[vacations,setVacations]=useState<Vacation[]>([]),[error,setError]=useState("");
  const [current,setCurrent]=useState(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)});
  const month=current.getMonth(),year=current.getFullYear();
 
