@@ -263,6 +263,8 @@ export default function GenerateShifts(){
         if(mo2Rule&&code==="Mo2"&&!(dow>=1&&dow<=3))return true;
         if(endoscopyRule&&code==="E"&&dow!==4)return true;
         if(ftRule&&code==="FT"&&(dow===0||dow===6))return true;
+        // FT2 is a weekday-only, non-holiday shift; it is assigned only after daily anesthesia coverage.
+        if(code==="FT2"&&(dow===0||dow===6||holiday))return true;
         if(restRule&&hadNight(u.id,previousDay(date)))return true;
         for(const rule of compiledRules){
           if(!ruleAppliesOnDate(rule,date,holiday))continue;
@@ -273,6 +275,8 @@ export default function GenerateShifts(){
           if(rule.kind==="forbid_shift_for_user"&&userMatch&&codeMatch)return true;
           if(rule.kind==="forbid_shift_for_role"&&roleMatch&&codeMatch)return true;
           if(rule.kind==="allowed_weekdays_for_role"&&roleMatch&&rule.allowedWeekdays&&!rule.allowedWeekdays.includes(dow))return true;
+          if(rule.kind==="allowed_weekdays_excluding_holidays"&&codeMatch&&(holiday||!!rule.allowedWeekdays&&!rule.allowedWeekdays.includes(dow)))return true;
+          if(rule.kind==="forbid_shift_on_holidays"&&codeMatch&&holiday)return true;
           if(rule.kind==="rest_after_shift"&&rule.afterShiftCodes.some(prevCode=>{
             const restDays=Math.max(1,Number(rule.count)||1);
             for(let offset=1;offset<=restDays;offset++){if(hasShiftOnDate(u.id,daysBefore(date,offset),prevCode))return true;}
@@ -381,6 +385,8 @@ export default function GenerateShifts(){
           if(rule.kind==="require_shift_for_user"&&rule.username){
             const target=users.find(u=>usernameMatches(rule.username,u.username));
             const code=rule.shiftCodes[0];
+            // FT2 is deliberately deferred until all mandatory anesthesia shifts for the day are covered.
+            if(code==="FT2")continue;
             if(target&&code){
               const definitionExists=defs.some(d=>d.short_name.toLowerCase()===code.toLowerCase());
               const existingCode=allAssignments().find(a=>a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase());
@@ -443,6 +449,27 @@ export default function GenerateShifts(){
           if(["M1","M2","M3"].includes(code)&&!enabled("weekday_morning_rooms"))continue;
           const u=choose(date,code);
           if(u)add(u,date,code);else conflict(date,`Nessun candidato valido per ${code}`);
+        }
+        // FT2 goes to Alessandro Poretti only after all other required daily shifts are covered.
+        const ft2Rules=compiledRules.filter(rule=>rule.kind==="require_shift_for_user"&&rule.shiftCodes.some(code=>code.toUpperCase()==="FT2")&&rule.username);
+        const processedFt2=new Set<string>();
+        for(const rule of ft2Rules){
+          if(!ruleAppliesOnDate(rule,date,holiday))continue;
+          const target=users.find(u=>usernameMatches(rule.username!,u.username));
+          const code=rule.shiftCodes.find(value=>value.toUpperCase()==="FT2")||"FT2";
+          if(!target||processedFt2.has(target.id))continue;
+          processedFt2.add(target.id);
+          const requiredCoverage=required.filter(value=>!["M1","M2","M3"].includes(value)||enabled("weekday_morning_rooms"));
+          const uncovered=requiredCoverage.filter(value=>!allAssignments().some(a=>a.shift_date===date&&a.short_name.toLowerCase()===value.toLowerCase()));
+          if(uncovered.length){
+            conflict(date,`FT2 non assegnato a ${target.username}: prima devono essere coperti gli altri turni di anestesia (${uncovered.join(", ")}).`);
+            continue;
+          }
+          const existingFt2=allAssignments().find(a=>a.shift_date===date&&a.short_name.toUpperCase()==="FT2");
+          if(existingFt2){if(existingFt2.user_id!==target.id)conflict(date,`FT2 è già assegnato a un altro utente, non a ${target.username}.`);continue;}
+          if(!defs.some(d=>d.short_name.toUpperCase()==="FT2")){conflict(date,"Manca la definizione del turno FT2.");continue;}
+          if(hardBlocked(target,date,code)){conflict(date,`FT2 non assegnabile a ${target.username}: incompatibile con un altro turno o vincolo.`);continue;}
+          add(target,date,code,"Vincolo FT2: assegnato dopo la copertura degli altri turni di anestesia");
         }
         // RP prefers the person assigned to MRia on the same date, but pairing is soft.
         const rpPairRule=compiledRules.some(rule=>rule.kind==="prefer_same_user_shift"&&rule.shiftCodes.includes("RP")&&rule.shiftCodes.includes("MRia"));
