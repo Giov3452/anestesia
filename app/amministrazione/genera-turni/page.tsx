@@ -200,6 +200,7 @@ export default function GenerateShifts(){
       const compiledRules:ParsedGeneratorRule[]=rules.filter(r=>r.enabled).map(r=>getParsedRule(r)).filter((r):r is ParsedGeneratorRule=>!!r);
       const constraintEnabled=(id:number)=>rules.some(r=>r.id===id&&r.enabled);
       const weekendPairEnabled=constraintEnabled(30);
+      const maxWeekendOnCallHoursEnabled=constraintEnabled(35);
       const monthlyRissottiEnabled=constraintEnabled(32);
       const monthlyFedericoEnabled=constraintEnabled(33);
       const rnWeekendException=constraintEnabled(28);
@@ -282,6 +283,10 @@ export default function GenerateShifts(){
         const existingOnCall=sameDayWork.filter(a=>onCallCodes.includes(a.short_name));
         const existingInstitutional=sameDayWork.filter(a=>!onCallCodes.includes(a.short_name));
         const isOnCall=onCallCodes.includes(code);
+        if(maxWeekendOnCallHoursEnabled&&weekend&&["RG","RN"].includes(code)){
+          const existingWeekendHours=sameDayWork.filter(a=>["RG","RN"].includes(a.short_name)).reduce((sum,a)=>sum+duration(a.short_name),0);
+          if(existingWeekendHours+duration(code)>24.001)return true;
+        }
         if(reperibilitaLimitationsEnabled){
           if(isOnCall&&sameDayWork.some(a=>institutionalExclusions.includes(a.short_name)))return true;
           if(institutionalExclusions.includes(code)&&existingOnCall.length>0)return true;
@@ -322,6 +327,11 @@ export default function GenerateShifts(){
       const fridayOnCallUser=(friday:string)=>allAssignments().find(a=>a.shift_date===friday&&["RP","RN"].includes(a.short_name))?.user_id||null;
       const addWeekendPair=(u:User,date:string)=>{
         const assigned=allAssignments().filter(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
+        if(maxWeekendOnCallHoursEnabled){
+          const totalHours=assigned.filter(a=>a.user_id===u.id).reduce((sum,a)=>sum+duration(a.short_name),0);
+          const requestedHours=["RG","RN"].filter(code=>!assigned.some(a=>a.short_name===code)).reduce((sum,code)=>sum+duration(code),0);
+          if(totalHours+requestedHours>24.001){conflict(date,u.username+": il blocco di reperibilità RG+RN supera il limite di 24 ore consecutive");return false;}
+        }
         if(assigned.some(a=>a.user_id!==u.id)){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano già assegnati a medici differenti");return false;}
         for(const code of ["RG","RN"]){
           const existingCode=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
