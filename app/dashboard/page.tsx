@@ -118,7 +118,8 @@ export default async function Dashboard({searchParams}:{searchParams:Promise<{ye
               if(!day) return <div className="day empty" key={`empty-${index}`}/>;
               const key=dateKey(year,calendarMonth,day);
               const dayShifts=shiftsByDate[key]||[];
-              return <div className="day" key={key}>
+              const isOnCall=dayShifts.some(type=>["RG","RN","RP"].includes(type));
+              return <div className={`day${isOnCall?" on-call-day":""}`} key={key}>
                 <div className="date">{day}</div>
                 {dayShifts.map(type=><div className="shift" key={type}>{type}</div>)}
                 {vacationDates.has(key)&&<div className="shift vacation-label">FERIE</div>}
