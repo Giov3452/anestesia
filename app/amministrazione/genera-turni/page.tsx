@@ -325,16 +325,39 @@ export default function GenerateShifts(){
       };
       const score=(u:User,date:string,code:string)=>{const target=targetHours(u),projected=currentHours(u.id)+duration(code);let n=(target-projected)*8;if(minimizePorettiNightsEnabled&&code==="N"&&u.id===porettiUser?.id)n-=100000;const sameCode=allAssignments().filter(a=>a.user_id===u.id&&a.short_name===code).length;const counts=users.filter(x=>normalizedService(x)==="anestesia").map(x=>allAssignments().filter(a=>a.user_id===x.id&&a.short_name===code).length);n-=sameCode*30;n-=Math.max(0,(Math.max(0,...counts))-sameCode)*10;const pd=previousDay(date);if(allAssignments().some(a=>a.user_id===u.id&&a.shift_date===pd))n-=12;const dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6;if(weekend&&weekendFairnessRule){const candidates=users.filter(x=>!hardBlocked(x,date,code));const minWeekend=Math.min(...candidates.map(x=>weekendCount(x.id)),weekendCount(u.id));n-=(weekendCount(u.id)-minWeekend)*120;n-=weekendShiftCount(u.id)*20;}return n+Math.random();};
       const add=(u:User,date:string,code:string,notes?:string)=>{const d=defs.find(x=>x.short_name.toLowerCase()===code.toLowerCase());if(!d)return false;added.push({user_id:u.id,shift_date:date,short_name:code,shift_type:d.shift_type||null,source:"automatic",status:"draft",generation_batch:batch,notes:notes||null});return true;};
-      const choose=(date:string,code:string)=>{
-        const regular=users.filter(u=>u.employment_role!=="gettonista"&&!hardBlocked(u,date,code));
-        if(regular.length)return regular.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
-        const regularUsers=users.filter(u=>u.employment_role!=="gettonista");
-        const allRegularSaturated=regularUsers.length>0&&regularUsers.every(u=>currentHours(u.id)>=targetHours(u)-0.001);
-        if(!allRegularSaturated)return null;
+      const weekStart=(date:string)=>{const d=new Date(date+"T00:00:00");const dow=(d.getDay()+6)%7;d.setDate(d.getDate()-dow);return iso(d.getFullYear(),d.getMonth(),d.getDate());};
+      const hasWeeklyFt=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.short_name.toUpperCase()==="FT"&&weekStart(a.shift_date)===weekStart(date));
+      const hadGuardPreviousDay=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===previousDay(date)&&a.short_name.toUpperCase()==="G");
+      const gettonistaCandidates=(date:string,code:string)=>{
         const cause=({giorno:["G","GRia","RG"],mattina:["M1","M2","M3","Mo1","Mo2","MRia","FT","FT2"],pomeriggio:["P","GP","RP"],notte:["N","NRia","RN"]} as Record<string,string[]>);
         const expectedCause=Object.keys(cause).find(k=>cause[k].includes(code));
-        const availableGettonisti=users.filter(u=>u.employment_role==="gettonista"&&!hardBlocked(u,date,code,false,true)
+        return users.filter(u=>u.employment_role==="gettonista"&&!hardBlocked(u,date,code,false,true)
           &&gettonistaAvailability.some(a=>a.user_id===u.id&&a.availability_date===date&&(a.cause==="giorno"||a.cause===expectedCause)));
+      };
+      const regularCandidates=(date:string,code:string)=>users.filter(u=>u.employment_role!=="gettonista"&&!hardBlocked(u,date,code));
+      const choose=(date:string,code:string)=>{
+        let regular=regularCandidates(date,code);
+        let preferredRegular=regular;
+        if(code==="G"){
+          const withoutConsecutive=regular.filter(u=>!hadGuardPreviousDay(u.id,date));
+          if(withoutConsecutive.length)preferredRegular=withoutConsecutive;
+        }
+        if(code==="FT"){
+          const withoutSecondWeekly=regular.filter(u=>!hasWeeklyFt(u.id,date));
+          if(withoutSecondWeekly.length)preferredRegular=withoutSecondWeekly;
+        }
+        if(preferredRegular.length)return preferredRegular.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
+        // Se l'unico candidato strutturato violerebbe una preferenza (G consecutiva o
+        // secondo FT settimanale), preferiamo un gettonista compatibile, se disponibile.
+        // La preferenza resta derogabile quando non esistono alternative.
+        const availableGettonisti=gettonistaCandidates(date,code);
+        if((code==="G"||code==="FT")&&availableGettonisti.length&&regular.length){
+          const preferredGettonisti=code==="G"?availableGettonisti.filter(u=>!hadGuardPreviousDay(u.id,date)):availableGettonisti.filter(u=>!hasWeeklyFt(u.id,date));
+          if(preferredGettonisti.length)return preferredGettonisti.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
+        }
+        if(regular.length)return regular.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
+        // Il gettonista può coprire un turno obbligatorio anche prima della saturazione
+        // mensile degli strutturati, se così si preserva la copertura degli altri turni.
         return availableGettonisti.sort((a,b)=>score(b,date,code)-score(a,date,code))[0]||null;
       };
       const weekendFridays=Array.from({length:daysInMonth},(_,i)=>iso(y,m,i+1)).filter(date=>new Date(date+"T00:00:00").getDay()===5&&Number(date.slice(-2))<daysInMonth);
@@ -493,11 +516,20 @@ export default function GenerateShifts(){
           if(canoviRoom)add(canoviUser!,date,canoviRoom,"Vincolo part-time: presenza obbligatoria lunedì-mercoledì");
           else conflict(date,"Presenza obbligatoria di Mariangela Canovi non assegnabile: nessuna sala mattutina disponibile");
         }
-        for(const code of required){
-          if(allAssignments().some(a=>a.shift_date===date&&a.short_name===code))continue;
+        // Pianificazione per scarsità: assegna prima i turni con meno candidati strutturati.
+        // A parità di candidati, FT precede G così da non occupare l'unico strutturato
+        // che può coprirlo; il gettonista può quindi coprire G se è disponibile.
+        const scarcityPriority=(code:string)=>code==="FT"?0:code==="N"?1:code==="G"?2:3;
+        const orderedRequired=[...new Set(required)].sort((a,b)=>{
+          const aCount=regularCandidates(date,a).length,bCount=regularCandidates(date,b).length;
+          return aCount-bCount||scarcityPriority(a)-scarcityPriority(b);
+        });
+        for(const code of orderedRequired){
+          if(allAssignments().some(a=>a.shift_date===date&&a.short_name.toLowerCase()===code.toLowerCase()))continue;
           if(["M1","M2","M3"].includes(code)&&!enabled("weekday_morning_rooms"))continue;
           const u=choose(date,code);
-          if(u)add(u,date,code);else conflict(date,`Nessun candidato valido per ${code}`);
+          if(u)add(u,date,code, u.employment_role==="gettonista"?"Gettonista impiegato per preservare la copertura degli altri turni obbligatori":undefined);
+          else conflict(date,`Nessun candidato valido per ${code}`);
         }
         // FT2 goes to Alessandro Poretti only after all other required daily shifts are covered (FT2 dependency rule).
         const ft2Rules=compiledRules.filter(rule=>rule.kind==="require_shift_for_user"&&rule.shiftCodes.some(code=>code.toUpperCase()==="FT2")&&rule.username);
