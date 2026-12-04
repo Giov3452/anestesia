@@ -172,10 +172,13 @@ export default function GenerateShifts(){
       const s=createClient();
       const y=current.getFullYear(),m=current.getMonth(),daysInMonth=new Date(y,m+1,0).getDate();
       const startDate=iso(y,m,1),endDate=iso(y,m,daysInMonth),prev=iso(y,m,0);
+      const priorWeekendStartDate=new Date(y,m,1);priorWeekendStartDate.setDate(priorWeekendStartDate.getDate()-8);
+      const priorWeekendStart=iso(priorWeekendStartDate.getFullYear(),priorWeekendStartDate.getMonth(),priorWeekendStartDate.getDate());
       await s.from("calendar_shifts").delete().eq("source","automatic").eq("status","draft").gte("shift_date",startDate).lte("shift_date",endDate);
-      const [{data:manual},{data:old},{data:req},{data:vac},{data:incentives}]=await Promise.all([
+      const [{data:manual},{data:old},{data:priorOnCall},{data:req},{data:vac},{data:incentives}]=await Promise.all([
         s.from("calendar_shifts").select("*").gte("shift_date",startDate).lte("shift_date",endDate),
         s.from("calendar_shifts").select("*").eq("shift_date",prev),
+        s.from("calendar_shifts").select("*").gte("shift_date",priorWeekendStart).lt("shift_date",startDate),
         s.from("requests").select("*").gte("request_date",startDate).lte("request_date",endDate),
         s.from("vacations").select("*").or(`start_date.lte.${endDate},end_date.gte.${startDate}`),
         s.from("incentive_availability_requests").select("id,user_id,request_month,hours,notes").eq("request_month",startDate)
@@ -283,6 +286,7 @@ export default function GenerateShifts(){
           if(isOnCall&&sameDayWork.some(a=>institutionalExclusions.includes(a.short_name)))return true;
           if(institutionalExclusions.includes(code)&&existingOnCall.length>0)return true;
         }
+        if(existingInstitutional.length>1)return true;
         if(isOnCall){
           const complementaryRgRn=["RG","RN"].includes(code)&&existingOnCall.length===1&&["RG","RN"].includes(existingOnCall[0].short_name)&&code!==existingOnCall[0].short_name;
           if(existingOnCall.length>0&&!complementaryRgRn)return true;
@@ -313,7 +317,7 @@ export default function GenerateShifts(){
       });
       const hasOnCallPreviousWeekend=(uid:string,friday:string)=>{
         const priorFriday=daysBefore(friday,7),priorSaturday=iso(Number(priorFriday.slice(0,4)),Number(priorFriday.slice(5,7))-1,Number(priorFriday.slice(8,10))+1);
-        return allAssignments().some(a=>a.user_id===uid&&[priorFriday,priorSaturday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
+        return allAssignments().concat((priorOnCall||[]) as any[]).some(a=>a.user_id===uid&&[priorFriday,priorSaturday].includes(a.shift_date)&&["RG","RN","RP"].includes(a.short_name));
       };
       const addWeekendPair=(u:User,date:string)=>{
         const assigned=allAssignments().filter(a=>a.shift_date===date&&["RG","RN"].includes(a.short_name));
