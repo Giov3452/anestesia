@@ -40,8 +40,6 @@ export async function POST(request: Request) {
     const role = String(profile?.role || roleRpc || "").toLowerCase();
     if (!["admin","super_admin"].includes(role)) return NextResponse.json({error:"Operazione riservata agli amministratori."}, {status:403});
 
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) return NextResponse.json({error:"Manca OPENAI_API_KEY nell'ambiente server. Nessun vincolo è stato modificato."}, {status:503});
     const body = await request.json().catch(()=>({}));
     const ids = Array.isArray(body?.ids) ? body.ids.filter((id: unknown)=>Number.isInteger(id)) : null;
     let query = supabase.from("generator_constraints").select("id,code,name,description,enabled,config").order("id");
@@ -51,11 +49,29 @@ export async function POST(request: Request) {
     const active = (constraints || []).filter((r:any)=>r.enabled);
     if (!active.length) return NextResponse.json({processed:0, supported:0, needsReview:0, results:[]});
 
+    // Recompile only missing, invalid, non-supported, or edited rules.
+    // Already interpreted rules are reused instead of sending the full list to the AI.
+    const pending = active.filter((r:any)=>{
+      const parsed = r.config?.parsed_rule;
+      return !validateParsedRule(parsed) || parsed.status !== "supported" || String(parsed.rationale || "") !== String(r.description || "");
+    });
+    const cachedResults = active.filter((r:any)=>!pending.some((p:any)=>p.id===r.id)).map((r:any)=>{
+      const parsed = r.config.parsed_rule;
+      return {id:r.id,name:r.name,status:parsed.status,kind:parsed.kind,reason:parsed.unsupportedReason};
+    });
+    if (!pending.length) {
+      cachedResults.sort((a:any,b:any)=>a.id-b.id);
+      return NextResponse.json({processed:cachedResults.length,supported:cachedResults.filter((r:any)=>r.status==="supported").length,needsReview:cachedResults.filter((r:any)=>r.status!=="supported").length,results:cachedResults});
+    }
+
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) return NextResponse.json({error:"Manca OPENAI_API_KEY nell'ambiente server. Nessun vincolo è stato modificato."}, {status:503});
     const model = process.env.OPENAI_RULE_MODEL || "gpt-4.1-mini";
-    const prompt = `Convert each Italian staffing constraint into exactly one conservative structured rule for a deterministic shift scheduler. Never invent details. If a constraint combines multiple independent rules or its meaning is ambiguous, use status needs_review and kind unknown. Do not treat a rule as supported unless the operation and every relevant parameter are representable. Weekdays use JavaScript numbers: Sunday 0, Monday 1, Tuesday 2, Wednesday 3, Thursday 4, Friday 5, Saturday 6. Shift short codes must be copied from the text only when explicit; infer a code from a name like "notte" only when unambiguous. Usernames should be copied exactly when explicit. For "only", use a forbid/allowed-days rule as appropriate. Use require_shift_daily for total staffing coverage requirements: wording such as "one G per day", "a single N per day", or "Saturday and Sunday provide one G/N" means exactly one total assignment of that shift code on each applicable day, NOT one assignment per employee. For "Sabato e domenica" set weekdays to [6,0]; if no days are specified, weekdays must be null (all days). Do not mark these rules unknown merely because they could theoretically mean per-user: in this staffing-constraint context, "una sola G/N al giorno" means total daily coverage unless the text explicitly says "per dipendente" or names an individual. Use max_shifts_per_user_day only for explicit per-person daily caps. Use rest_after_shift for rest after a shift. Use fair_distribution for balancing. For constraints describing incentive requests whose monthly requested hours must be met with an additional surplus (e.g. requested hours + 6), use incentive_surplus, set count to the explicit additional surplus hours (e.g. 6), and status supported when the description states the formula and redistribution conditions. The scheduler has access to the monthly incentive request records at scheduling time; do NOT mark this unsupported because requested hours are dynamic or come from those records. Preserve the constraints on draft-only redistribution and nonnegative donor balances in rationale. Only mark a rule needs_review when its meaning or required parameters genuinely cannot be represented by the schema. hide_shift is display-only and does not schedule. Current available employment roles: strutturato, calabria, part_time. Rules:\n${active.map((r:any)=>JSON.stringify({id:r.id,code:r.code,name:r.name,description:r.description})).join("\n")}`;
+    const prompt = `Convert each Italian staffing constraint into exactly one conservative structured rule for a deterministic shift scheduler. Never invent details. If a constraint combines multiple independent rules or its meaning is ambiguous, use status needs_review and kind unknown. Do not treat a rule as supported unless the operation and every relevant parameter are representable. Weekdays use JavaScript numbers: Sunday 0, Monday 1, Tuesday 2, Wednesday 3, Thursday 4, Friday 5, Saturday 6. Shift short codes must be copied from the text only when explicit; infer a code from a name like "notte" only when unambiguous. Usernames should be copied exactly when explicit. For "only", use a forbid/allowed-days rule as appropriate. Use require_shift_daily for total staffing coverage requirements: wording such as "one G per day", "a single N per day", or "Saturday and Sunday provide one G/N" means exactly one total assignment of that shift code on each applicable day, NOT one assignment per employee. For "Sabato e domenica" set weekdays to [6,0]; if no days are specified, weekdays must be null (all days). Do not mark these rules unknown merely because they could theoretically mean per-user: in this staffing-constraint context, "una sola G/N al giorno" means total daily coverage unless the text explicitly says "per dipendente" or names an individual. Use max_shifts_per_user_day only for explicit per-person daily caps. Use rest_after_shift for rest after a shift. Use fair_distribution for balancing. For constraints describing incentive requests whose monthly requested hours must be met with an additional surplus (e.g. requested hours + 6), use incentive_surplus, set count to the explicit additional surplus hours (e.g. 6), and status supported when the description states the formula and redistribution conditions. The scheduler has access to the monthly incentive request records at scheduling time; do NOT mark this unsupported because requested hours are dynamic or come from those records. Preserve the constraints on draft-only redistribution and nonnegative donor balances in rationale. Only mark a rule needs_review when its meaning or required parameters genuinely cannot be represented by the schema. hide_shift is display-only and does not schedule. Current available employment roles: strutturato, calabria, part_time. Rules:\n${pending.map((r:any)=>JSON.stringify({id:r.id,code:r.code,name:r.name,description:r.description})).join("\n")}`;
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method:"POST",
       headers:{Authorization:`Bearer ${apiKey}`,"Content-Type":"application/json"},
+      signal:AbortSignal.timeout(45000),
       body:JSON.stringify({
         model,
         temperature:0,
@@ -75,7 +91,7 @@ export async function POST(request: Request) {
     if (!content) throw new Error("Il servizio AI non ha restituito regole.");
     const compiled = JSON.parse(content) as {rules:{id:number;parsedRule:ParsedGeneratorRule}[]};
     const byId = new Map<number,ParsedGeneratorRule>((compiled.rules || []).map(item=>[item.id,item.parsedRule] as const));
-    const results:any[] = await Promise.all((active as any[]).map(async (constraint:any) => {
+    const compiledResults:any[] = await Promise.all((pending as any[]).map(async (constraint:any) => {
       const parsed = byId.get(constraint.id);
       const valid = validateParsedRule(parsed);
       const safeRule:ParsedGeneratorRule = valid ? parsed! : {
@@ -159,9 +175,11 @@ export async function POST(request: Request) {
       if (updateError) throw updateError;
       return {id:constraint.id,name:constraint.name,status:safeRule.status,kind:safeRule.kind,reason:safeRule.unsupportedReason};
     }));
+    const results:any[] = [...cachedResults,...compiledResults];
     results.sort((a,b)=>a.id-b.id);
     return NextResponse.json({processed:results.length,supported:results.filter(r=>r.status==="supported").length,needsReview:results.filter(r=>r.status!=="supported").length,results});
   } catch (error) {
-    return NextResponse.json({error:error instanceof Error?error.message:"Errore inatteso durante l'interpretazione."},{status:500});
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    return NextResponse.json({error:timedOut?"Il servizio AI non ha risposto entro 45 secondi. Riprova: nessun vincolo è stato modificato.":error instanceof Error?error.message:"Errore inatteso durante l'interpretazione."},{status:timedOut?504:500});
   }
 }
