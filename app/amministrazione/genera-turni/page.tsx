@@ -98,7 +98,9 @@ export default function GenerateShifts(){
     setInterpretingRules(true);setError("");setMessage("");setRuleInterpretation(null);
     try{
       const response=await fetch("/api/amministrazione/interpreta-vincoli",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
-      const result=await response.json();
+      const raw=await response.text();
+      let result:any;
+      try{result=JSON.parse(raw)}catch{throw new Error(`Risposta non valida dal server (HTTP ${response.status}). ${raw.slice(0,220).replace(/\\s+/g," ")||"Nessun dettaglio disponibile."}`)}
       if(!response.ok)throw new Error(result.error||"Impossibile interpretare i vincoli.");
       setRuleInterpretation({processed:result.processed||0,supported:result.supported||0,needsReview:result.needsReview||0,unresolved:(result.results||[]).filter((r:any)=>r.status!=="supported").map((r:any)=>({name:r.name||`Vincolo #${r.id}`,reason:r.reason||null}))});
       setMessage("Interpretazione AI completata. Le regole strutturate sono state salvate senza modificare i turni.");
