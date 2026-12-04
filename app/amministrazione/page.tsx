@@ -110,6 +110,7 @@ export default function Admin(){
       {message&&<div className="success">{message}</div>}{error&&<div className="error">{error}</div>}
 
       <div className="admin-dashboard-links">
+        <Link className="admin-dashboard-card" href="/amministrazione/richieste"><span><strong>Inserimento richieste per dipendente</strong><small>Inserisci desiderata, ferie e disponibilità per conto di un dipendente</small></span><ChevronRight size={20}/></Link>
         <button className="admin-dashboard-card" onClick={()=>setActivePanel("shifts")}><span><strong>Inserisci nuovi turni</strong><small>Definisci tipo, nome breve e durata</small></span><ChevronRight size={20}/></button>
         <button className="admin-dashboard-card" onClick={()=>setActivePanel("generator")}><span><strong>Generatore automatico</strong><small>Calendario mensile e vincoli di generazione</small></span><ChevronRight size={20}/></button>
       </div>
