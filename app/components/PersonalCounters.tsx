@@ -41,7 +41,7 @@ export default function PersonalCounters(){
     setProfile(p as Profile);
     const ok=status?.validated===true;
     setValidated(ok);
-    if(!ok){setShifts([]);setLoading(false);return}
+    if(!ok){setShifts([]);setVacations([]);setLoading(false);return}
 
     const {data:defs,error:de}=await s.from("shift_definitions").select("short_name,duration_minutes");
     if(de){setError(de.message);setLoading(false);return}
@@ -59,6 +59,7 @@ export default function PersonalCounters(){
     const channel=s.channel("home-counters-calendar-shifts")
       .on("postgres_changes",{event:"*",schema:"public",table:"calendar_shifts"},()=>setRealtimeTick(v=>v+1))
       .on("postgres_changes",{event:"*",schema:"public",table:"calendar_month_status"},()=>setRealtimeTick(v=>v+1))
+      .on("postgres_changes",{event:"*",schema:"public",table:"vacations"},()=>setRealtimeTick(v=>v+1))
       .subscribe();
     return()=>{s.removeChannel(channel)};
   },[]);
