@@ -192,6 +192,13 @@ export default function GenerateShifts(){
       const startDate=iso(y,m,1),endDate=iso(y,m,daysInMonth),prev=iso(y,m,0);
       const priorWeekendStartDate=new Date(y,m,1);priorWeekendStartDate.setDate(priorWeekendStartDate.getDate()-8);
       const priorWeekendStart=iso(priorWeekendStartDate.getFullYear(),priorWeekendStartDate.getMonth(),priorWeekendStartDate.getDate());
+      // The constraint "4 e 5 gennaio" freezes January 4 and 5: keep all
+      // already-existing shifts (including prior automatic drafts) and add nothing.
+      const freezeJan4And5=rules.some(r=>r.enabled&&r.id===48);
+      const frozenDates=new Set(freezeJan4And5&&m===0?[iso(y,m,4),iso(y,m,5)]:[]);
+      const {data:previousDrafts,error:previousDraftsError}=await s.from("calendar_shifts").select("*").eq("source","automatic").eq("status","draft").gte("shift_date",startDate).lte("shift_date",endDate);
+      if(previousDraftsError)throw previousDraftsError;
+      const preservedFrozenDrafts=(previousDrafts||[]).filter((a:any)=>frozenDates.has(a.shift_date)).map((a:any)=>({user_id:a.user_id,shift_date:a.shift_date,short_name:a.short_name,shift_type:a.shift_type||null,source:"automatic",status:"draft",generation_batch:a.generation_batch||null,notes:a.notes||null}));
       await s.from("calendar_shifts").delete().eq("source","automatic").eq("status","draft").gte("shift_date",startDate).lte("shift_date",endDate);
       const [{data:manual},{data:old},{data:priorOnCall},{data:req},{data:vac},{data:incentives}]=await Promise.all([
         s.from("calendar_shifts").select("*").gte("shift_date",startDate).lte("shift_date",endDate),
@@ -202,7 +209,7 @@ export default function GenerateShifts(){
         s.from("incentive_availability_requests").select("id,user_id,request_month,hours,notes").eq("request_month",startDate)
       ]);
       const batch=crypto.randomUUID();
-      const existing=(manual||[]).filter((a:any)=>a.source==="manual"||a.status==="confirmed");
+      const existing=(manual||[]).filter((a:any)=>a.source==="manual"||a.status==="confirmed").concat(preservedFrozenDrafts);
       const added:any[]=[];
       const conflicts=new Map<string,string[]>();
       const allAssignments=()=>existing.concat(added);
@@ -409,6 +416,7 @@ export default function GenerateShifts(){
       const generationLoop = () => {
         for(let day=1;day<=daysInMonth;day++){
         const date=iso(y,m,day),dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6,holiday=!!italianNationalHolidayName(date);
+        if(frozenDates.has(date))continue;
         // Le richieste "Lavorare" sono vincoli espliciti: si assegna il codice richiesto alla persona indicata.
         for(const request of ((req||[]) as any[]).filter(r=>r.request_date===date&&requestedWorkCode(r))){
           const target=users.find(u=>u.id===request.user_id),code=requestedWorkCode(request);
