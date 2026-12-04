@@ -29,6 +29,9 @@ function fmtDate(v:string){return new Date(v+"T00:00:00").toLocaleDateString("it
 function requestBlocksCode(r:any,code:string){
   if(!r?.request_types?.length)return false;
   if(r.request_types.includes("non_lavorare"))return true;
+  if(r.request_types.includes("reperibilita")&&["RG","RP","RN","R","Rp"].includes(code))return true;
+  const requestedWork=r.request_types.find((value:string)=>value.startsWith("turno:"));
+  if(requestedWork&&code!==requestedWork.slice(6))return true;
   if(r.request_types.includes("notte")&&code==="N")return true;
   if(r.request_types.includes("guardia")&&["G","Gm","Gp"].includes(code))return true;
   if(r.request_types.includes("mattina")&&["M1","M2","M3","Mo1","Mo2"].includes(code))return true;
@@ -185,6 +188,7 @@ export default function GenerateShifts(){
       const hasAnyWork=(uid:string,date:string)=>allAssignments().some(a=>a.user_id===uid&&a.shift_date===date&&a.short_name!=="SN");
       const vacation=(uid:string,date:string)=>((vac||[]) as any[]).some(v=>v.user_id===uid&&v.start_date<=date&&v.end_date>=date);
       const reqFor=(uid:string,date:string)=>((req||[]) as any[]).find(r=>r.user_id===uid&&r.request_date===date);
+       const requestedWorkCode=(request:any)=>request?.request_types?.find((value:string)=>value.startsWith("turno:"))?.slice(6)||null;
       const enabled=(code:string)=>rules.some(r=>r.code===code&&r.enabled);
       const normalizedService=(u:User)=>String(u.service||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
       const requiredServiceForShift=(code:string)=>["GRia","NRia","MRia","RP"].includes(code)?"rianimazione":code==="E"?"any":"anestesia";
@@ -272,6 +276,15 @@ export default function GenerateShifts(){
       const generationLoop = () => {
         for(let day=1;day<=daysInMonth;day++){
         const date=iso(y,m,day),dow=new Date(date+"T00:00:00").getDay(),weekend=dow===0||dow===6,holiday=!!italianNationalHolidayName(date);
+        // Le richieste "Lavorare" sono vincoli espliciti: si assegna il codice richiesto alla persona indicata.
+        for(const request of ((req||[]) as any[]).filter(r=>r.request_date===date&&requestedWorkCode(r))){
+          const target=users.find(u=>u.id===request.user_id),code=requestedWorkCode(request);
+          if(!target||!defs.some(d=>d.short_name===code)){conflict(date,"Turno richiesto "+(code||"")+": utente o definizione turno non disponibile");continue;}
+          const already=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
+          if(already){if(already.user_id!==target.id)conflict(date,target.username+": richiesto "+code+", ma il turno è già assegnato a un altro utente");continue;}
+          if(hasAnyWork(target.id,date)||hardBlocked(target,date,code)){conflict(date,target.username+": impossibile assegnare il turno richiesto "+code+" per conflitto con altri vincoli o turni già presenti");continue;}
+          add(target,date,code,"Richiesta turno specifico");
+        }
         if(mo1Rule&&mo1User&&!weekend&&!holiday){if(!hardBlocked(mo1User,date,"Mo1"))add(mo1User,date,"Mo1","Vincolo automatico: Mo1");else conflict(date,`Mo1 non assegnabile a ${mo1User.username}`);}
         for(const rule of compiledRules){
           if(!ruleAppliesOnDate(rule,date,holiday))continue;
@@ -290,7 +303,7 @@ export default function GenerateShifts(){
             }
           }
         }
-        if(endoscopyRule&&dow===4&&!holiday){const e=choose(date,"E");if(e)add(e,date,"E","Vincolo automatico: Endoscopia");else conflict(date,"Endoscopia E non assegnabile");}
+        if(endoscopyRule&&dow===4&&!holiday&&!allAssignments().some(a=>a.shift_date===date&&a.short_name==="E")){const e=choose(date,"E");if(e)add(e,date,"E","Vincolo automatico: Endoscopia");else conflict(date,"Endoscopia E non assegnabile");}
         const required:string[]=weekend?[]:["M1","M2","M3"];
         for(const rule of compiledRules){
           if(rule.kind!=="require_shift_daily"||!ruleAppliesOnDate(rule,date,holiday))continue;
