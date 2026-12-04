@@ -296,7 +296,7 @@ export default function GenerateShifts(){
           const roleMatch=rule.employmentRoles.length===0||rule.employmentRoles.includes(u.employment_role);
           const userMatch=!rule.username||usernameMatches(rule.username,u.username);
           const codeMatch=rule.shiftCodes.length===0||rule.shiftCodes.includes(code);
-          if(rule.kind==="require_shift_daily"&&codeMatch&&rule.service&&normalizedService(u)!==String(rule.service).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").trim().toLowerCase())return true;
+          if(rule.kind==="require_shift_daily"&&codeMatch&&rule.service&&normalizedService(u)!==String(rule.service).normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase())return true;
           if(rule.kind==="forbid_shift_for_user"&&userMatch&&codeMatch)return true;
           if(rule.kind==="forbid_shift_for_role"&&roleMatch&&codeMatch)return true;
           if(rule.kind==="allowed_weekdays_for_role"&&roleMatch&&rule.allowedWeekdays&&!rule.allowedWeekdays.includes(dow))return true;
@@ -397,7 +397,7 @@ export default function GenerateShifts(){
             conflict(date,u.username+": supera il limite di reperibilità del weekend ("+weekendOnCallLimit(u.id,fridayAnchor)+" ore tra sabato e domenica)");return false;
           }
         }
-        if(assigned.some(a=>a.user_id!==u.id)){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano già assegnati a medici differenti");return false;}
+        const assignedUsers=new Set(assigned.map(a=>a.user_id));\n        if(assigned.length===2&&assignedUsers.size===1)return true;\n        if(assignedUsers.size>1){conflict(date,"Reperibilità weekend RG+RN: i due codici risultano assegnati a medici differenti");return false;}\n        if(assigned.length===1&&assigned[0].user_id!==u.id){conflict(date,"Reperibilità weekend RG+RN: una delle due reperibilità è già assegnata a un altro medico");return false;}
         for(const code of ["RG","RN"]){
           const existingCode=allAssignments().find(a=>a.shift_date===date&&a.short_name===code);
           if(existingCode){if(existingCode.user_id!==u.id){conflict(date,code+": assegnazione manuale incompatibile con il medico previsto per RG+RN");return false;}continue;}
@@ -500,13 +500,13 @@ export default function GenerateShifts(){
             }
           }
         }
-        const required:string[]=weekend?[]:["M1","M2","M3"];
+        const required:string[]=(weekend||holiday)?[]:["M1","M2","M3"];
         for(const rule of compiledRules){
           if(rule.kind!=="require_shift_daily"||!ruleAppliesOnDate(rule,date,holiday))continue;
-          for(const code of rule.shiftCodes){if(!required.includes(code)&&!allAssignments().some(a=>a.shift_date===date&&a.short_name===code))required.push(code);}
+          for(const code of rule.shiftCodes){if(code==="MRia"&&holiday)continue;if(!required.includes(code)&&!allAssignments().some(a=>a.shift_date===date&&a.short_name===code))required.push(code);}
         }
         if(mo2Rule&&!holiday&&dow>=1&&dow<=3)required.push("Mo2");
-        if(ftRule&&!weekend&&dow>=1&&dow<=5)required.push("FT");
+        if(ftRule&&!weekend&&!holiday&&dow>=1&&dow<=5)required.push("FT");
         // G e N sono richiesti una sola volta al giorno. Le regole weekend
         // definiscono la copertura del weekend, non aggiungono una seconda G/N.
         if(weekend){
