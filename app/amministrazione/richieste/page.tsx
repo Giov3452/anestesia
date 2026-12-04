@@ -19,6 +19,7 @@ type DraftAvailability={date:string;cause:"giorno"|"mattina"|"pomeriggio"|"notte
 const typeLabel=(value:string)=>types.find(([key])=>key===value)?.[1]||value;
 const causes=[["giorno","Giorno"],["mattina","Mattina"],["pomeriggio","Pomeriggio"],["notte","Notte"]] as const;
 const causeLabel=(value:string)=>causes.find(([key])=>key===value)?.[1]||value;
+const isGettonistaRole=(value:string)=>value.trim().toLowerCase().includes("gettonista");
 const formatDate=(value:string)=>new Date(value+"T12:00:00").toLocaleDateString("it-IT");
 const formatDateTime=(value:string)=>new Date(value).toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric"});
 
@@ -57,7 +58,7 @@ export default function AdminRequests(){
     ...vacations.map(x=>({kind:"ferie" as const,id:x.id,created_at:x.created_at,dateLabel:formatDate(x.start_date)+" – "+formatDate(x.end_date),detail:x.notes||"Periodo ferie"})),
     ...incentives.map(x=>({kind:"incentivo" as const,id:x.id,created_at:x.created_at,dateLabel:formatDate(x.request_month),detail:`Disponibilità incentivo: ${x.hours} h${x.notes?" · "+x.notes:""}`})),
     ...availability.map(x=>({kind:"disponibilita" as const,id:x.id,created_at:x.created_at,dateLabel:formatDate(x.availability_date),detail:`${causeLabel(x.cause)}${x.notes?" · "+x.notes:""}`}))
-  ].filter(row=>employmentRole!=="gettonista"||row.kind==="disponibilita").sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[requests,vacations,incentives,availability,employmentRole]);
+  ].filter(row=>!isGettonistaRole(employmentRole)||row.kind==="disponibilita").sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()),[requests,vacations,incentives,availability,employmentRole]);
 
   async function load(targetId?:string){
     setLoading(true);setError("");
@@ -181,7 +182,7 @@ export default function AdminRequests(){
 
     <main className="main"><BackButton/>
       <p className="eyebrow">Amministrazione</p><h1 className="title">Inserimento richieste per dipendente</h1>
-      <p className="sub">{employmentRole==="gettonista"?"Inserisci le disponibilità lavorative per conto del dipendente selezionato.":"Inserisci desiderate, ferie e disponibilità per conto del dipendente selezionato."}</p>
+      <p className="sub">{isGettonistaRole(employmentRole)?"Inserisci le disponibilità lavorative del gettonista selezionato.":"Inserisci desiderate, ferie e disponibilità per conto del dipendente selezionato."}</p>
       <div className="card admin-form-card" style={{marginBottom:18}}>
         <div className="field"><label htmlFor="employee-request-select">Dipendente</label><select id="employee-request-select" value={selectedUserId} onChange={e=>{setSelectedUserId(e.target.value);resetModal();load(e.target.value)}} disabled={loading||employees.length===0}><option value="">Seleziona un dipendente</option>{employees.map(p=><option key={p.id} value={p.id}>{p.username}</option>)}</select></div>
       </div>
@@ -189,7 +190,7 @@ export default function AdminRequests(){
       {error&&!open&&<div className="error">{error}</div>}
 
       {!loading&&selectedUserId&&<div className="request-links">
-        {employmentRole==="gettonista"?<button className="request-link-card" onClick={startAvailability}><span><strong>Invia Disponibilità</strong><small>Indica una o più date e la relativa fascia di disponibilità.</small></span><Plus size={22}/></button>:<>
+        {isGettonistaRole(employmentRole)?<button className="request-link-card" onClick={startAvailability}><span><strong>Disponibilità gettonista</strong><small>Inserisci una o più date e specifica se la disponibilità è per l'intera giornata, mattina, pomeriggio o notte.</small></span><Plus size={22}/></button>:<>
         <button className="request-link-card" onClick={()=>startNew("desiderata")}><span><strong>Inserimento Desiderata</strong><small>Seleziona anche più giorni non contigui.</small></span><Plus size={22}/></button>
         <button className="request-link-card" onClick={()=>startNew("ferie")}><span><strong>Inserimento Ferie</strong><small>Inserisci il periodo continuativo di ferie.</small></span><Plus size={22}/></button>
         <button className="request-link-card" onClick={startIncentive}><span><strong>Disponibilità incentivo</strong><small>Indica le ore disponibili per incentivo in un mese.</small></span><Plus size={22}/></button>
@@ -207,7 +208,7 @@ export default function AdminRequests(){
 
     {open&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)resetModal()}}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="request-modal-title">
-        <div className="modal-head"><div><p className="eyebrow">{editing?"Modifica":"Nuova richiesta"} · {employees.find(p=>p.id===selectedUserId)?.username||"Dipendente"}</p><h2 id="request-modal-title">{open==="desiderata"?"Inserimento Desiderata":open==="ferie"?"Inserimento Ferie":open==="disponibilita"?"Invia Disponibilità":"Disponibilità incentivo"}</h2></div><button className="icon-btn" aria-label="Chiudi" onClick={resetModal}><X size={21}/></button></div>
+        <div className="modal-head"><div><p className="eyebrow">{editing?"Modifica":"Nuova richiesta"} · {employees.find(p=>p.id===selectedUserId)?.username||"Dipendente"}</p><h2 id="request-modal-title">{open==="desiderata"?"Inserimento Desiderata":open==="ferie"?"Inserimento Ferie":open==="disponibilita"?"Disponibilità gettonista":"Disponibilità incentivo"}</h2></div><button className="icon-btn" aria-label="Chiudi" onClick={resetModal}><X size={21}/></button></div>
 
         {open==="desiderata"?<div>
           <p className="modal-help">Per ogni giorno puoi scegliere una o più richieste. I giorni possono essere anche non consecutivi.</p>
