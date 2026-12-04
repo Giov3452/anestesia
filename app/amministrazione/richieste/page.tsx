@@ -7,7 +7,7 @@ import UserMenu from "@/app/components/UserMenu";
 import {createClient} from "@/lib/supabase/client";
 import BackButton from "@/app/components/BackButton";
 
-const types=[["non_lavorare","Non lavorare"],["guardia","Guardia"],["mattina","Mattina"],["pomeriggio","Pomeriggio"],["notte","Notte"]] as const;
+const types=[["non_lavorare","Non lavorare"],["guardia","Guardia"],["mattina","Mattina"],["pomeriggio","Pomeriggio"],["notte","Notte"],["lavorare","Lavorare"],["reperibilita","Non effettuare reperibilità"]] as const;
 type RequestRow={id:number;request_date:string;request_types:string[];notes:string|null;created_at:string};
 type VacationRow={id:number;start_date:string;end_date:string;notes:string|null;created_at:string};
 type IncentiveRow={id:number;request_month:string;hours:number;notes:string|null;created_at:string};
@@ -16,7 +16,7 @@ type HistoryRow={kind:"desiderata"|"ferie"|"incentivo"|"disponibilita";id:number
 type DraftDate={date:string;types:string[]};
 type DraftAvailability={date:string;cause:"giorno"|"mattina"|"pomeriggio"|"notte"};
 
-const typeLabel=(value:string)=>types.find(([key])=>key===value)?.[1]||value;
+const typeLabel=(value:string)=>value.startsWith("turno:")?`Lavorare: ${value.slice(6)}`:types.find(([key])=>key===value)?.[1]||value;
 const causes=[["giorno","Giorno"],["mattina","Mattina"],["pomeriggio","Pomeriggio"],["notte","Notte"]] as const;
 const causeLabel=(value:string)=>causes.find(([key])=>key===value)?.[1]||value;
 const isGettonistaRole=(value:string)=>value.trim().toLowerCase().includes("gettonista");
@@ -31,6 +31,8 @@ export default function AdminRequests(){
   const [editing,setEditing]=useState<HistoryRow|null>(null);
   const [date,setDate]=useState("");
   const [selected,setSelected]=useState<string[]>(["non_lavorare"]);
+  const [selectedShift,setSelectedShift]=useState("");
+  const [shiftOptions,setShiftOptions]=useState<string[]>([]);
   const [notes,setNotes]=useState("");
   const [dates,setDates]=useState<DraftDate[]>([]);
   const [vacStart,setVacStart]=useState("");
@@ -76,13 +78,15 @@ export default function AdminRequests(){
     const id=targetId||selectedUserId||list[0]?.id||"";
     if(!id){setError("Nessun dipendente disponibile.");setLoading(false);return}
     if(id!==selectedUserId)setSelectedUserId(id);
-    const [profile,r,v,i,a]=await Promise.all([
+    const [profile,r,v,i,a,shiftDefs]=await Promise.all([
       s.from("profiles").select("employment_role").eq("id",id).single(),
       s.from("requests").select("id,request_date,request_types,notes,created_at").eq("user_id",id).order("created_at",{ascending:false}),
       s.from("vacations").select("id,start_date,end_date,notes,created_at").eq("user_id",id).order("created_at",{ascending:false}),
       s.from("incentive_availability_requests").select("id,request_month,hours,notes,created_at").eq("user_id",id).order("created_at",{ascending:false}),
-      s.from("gettonista_availability").select("id,availability_date,cause,notes,created_at").eq("user_id",id).order("availability_date",{ascending:true})
+      s.from("gettonista_availability").select("id,availability_date,cause,notes,created_at").eq("user_id",id).order("availability_date",{ascending:true}),
+      s.from("shift_definitions").select("short_name").order("short_name")
     ]);
+    setShiftOptions((shiftDefs.data||[]).map((x:any)=>String(x.short_name)).filter(Boolean));
     setEmploymentRole(profile.data?.employment_role||"");
     if(r.error||v.error||i.error||a.error)setError(r.error?.message||v.error?.message||i.error?.message||a.error?.message||"Impossibile caricare le richieste.");
     else{setRequests((r.data||[]) as RequestRow[]);setVacations((v.data||[]) as VacationRow[]);setIncentives((i.data||[]) as IncentiveRow[]);setAvailability((a.data||[]) as AvailabilityRow[])}
@@ -92,13 +96,13 @@ export default function AdminRequests(){
   useEffect(()=>{load()},[]);
 
   function resetModal(){
-    setOpen(null);setEditing(null);setDate("");setSelected(["non_lavorare"]);setNotes("");setDates([]);
+    setOpen(null);setEditing(null);setDate("");setSelected(["non_lavorare"]);setSelectedShift("");setNotes("");setDates([]);
     setVacStart("");setVacEnd("");setVacNotes("");setIncentiveHours(null);setIncentiveNotes("");setAvailabilityDates([]);setAvailabilityDate("");setAvailabilityCause("giorno");setAvailabilityNotes("");setError("");
   }
 
   function startNew(kind:"desiderata"|"ferie"){
     setMessage("");setError("");setEditing(null);setOpen(kind);
-    if(kind==="desiderata"){setDate("");setSelected(["non_lavorare"]);setNotes("");setDates([])}
+    if(kind==="desiderata"){setDate("");setSelected(["non_lavorare"]);setSelectedShift("");setNotes("");setDates([])}
     else{setVacStart("");setVacEnd("");setVacNotes("")}
   }
 
@@ -109,20 +113,21 @@ export default function AdminRequests(){
     setMessage("");setError("");setEditing(row);setOpen(row.kind);
     if(row.kind==="desiderata"){
       const item=requests.find(x=>x.id===row.id);if(!item)return;
-      setDate(item.request_date);setSelected(item.request_types||[]);setNotes(item.notes||"");setDates([]);
+      setDate(item.request_date);setSelected((item.request_types||[]).filter((x:string)=>!x.startsWith("turno:")));setSelectedShift((item.request_types||[]).find((x:string)=>x.startsWith("turno:"))?.slice(6)||"");setNotes(item.notes||"");setDates([]);
     }else{
       const item=vacations.find(x=>x.id===row.id);if(!item)return;
       setVacStart(item.start_date);setVacEnd(item.end_date);setVacNotes(item.notes||"");
     }
   }
 
-  function toggleType(value:string){setSelected(current=>current.includes(value)?current.filter(x=>x!==value):[...current,value])}
+  function toggleType(value:string){setSelected(current=>{const exists=current.includes(value);if(exists){if(value==="lavorare")setSelectedShift("");return current.filter(x=>x!==value)}if(value==="lavorare"){setSelectedShift("");return [...current.filter(x=>!["non_lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value]}if(value==="non_lavorare")return [...current.filter(x=>!["lavorare","guardia","mattina","pomeriggio","notte"].includes(x)),value];return [...current.filter(x=>x!=="non_lavorare"),value]})}
+  const requestTypesForSave=(values:string[],shift:string)=>[...values.filter(x=>x!=="lavorare"),...(values.includes("lavorare")&&shift?[`turno:${shift}`]:[])];
 
   function addDate(){
     setError("");
-    if(!date||!selected.length){setError("Seleziona una data e almeno una tipologia.");return}
+    if(!date||!selected.length||(selected.includes("lavorare")&&!selectedShift)){setError("Seleziona una data, una tipologia e il turno da richiedere.");return}
     if(dates.some(item=>item.date===date)){setError("Questa data è già presente nella richiesta.");return}
-    setDates(current=>[...current,{date,types:[...selected]}].sort((a,b)=>a.date.localeCompare(b.date)));setDate("");
+    setDates(current=>[...current,{date,types:requestTypesForSave(selected,selectedShift)}].sort((a,b)=>a.date.localeCompare(b.date)));setDate("");
   }
 
   async function saveDesiderata(){
@@ -131,13 +136,13 @@ export default function AdminRequests(){
     if(!user){setError("Sessione scaduta.");setSaving(false);return}
     const targetId=selectedUserId;if(!targetId){setError("Seleziona un dipendente.");setSaving(false);return}
     if(editing?.kind==="desiderata"){
-      if(!date||!selected.length){setError("Seleziona una data e almeno una tipologia.");setSaving(false);return}
-      const {error:e}=await s.from("requests").update({request_date:date,request_types:selected,notes:notes||null,updated_at:new Date().toISOString()}).eq("id",editing.id).eq("user_id",targetId);
+      if(!date||!selected.length||(selected.includes("lavorare")&&!selectedShift)){setError("Seleziona una data, una tipologia e il turno da richiedere.");setSaving(false);return}
+      const {error:e}=await s.from("requests").update({request_date:date,request_types:requestTypesForSave(selected,selectedShift),notes:notes||null,updated_at:new Date().toISOString()}).eq("id",editing.id).eq("user_id",targetId);
       if(e){setError(e.message);setSaving(false);return}
     }else{
-      const pending=[...dates];if(date)pending.push({date,types:[...selected]});
+      const pending=[...dates];if(date)pending.push({date,types:requestTypesForSave(selected,selectedShift)});
       const uniqueDates=pending.filter((item,index,arr)=>arr.findIndex(x=>x.date===item.date)===index);
-      if(!uniqueDates.length||uniqueDates.some(item=>!item.types.length)){setError("Ogni giorno deve avere almeno una tipologia.");setSaving(false);return}
+      if(!uniqueDates.length||uniqueDates.some(item=>!item.types.length||(item.types.includes("lavorare")&&!item.types.some(x=>x.startsWith("turno:"))))){setError("Ogni giorno deve avere almeno una tipologia e il turno richiesto per la voce Lavorare.");setSaving(false);return}
       const {error:e}=await s.from("requests").upsert(uniqueDates.map(item=>({user_id:targetId,request_date:item.date,request_types:item.types,notes:notes||null})),{onConflict:"user_id,request_date"});
       if(e){setError(e.message);setSaving(false);return}
     }
@@ -213,7 +218,8 @@ export default function AdminRequests(){
         {open==="desiderata"?<div>
           <p className="modal-help">Per ogni giorno puoi scegliere una o più richieste. I giorni possono essere anche non consecutivi.</p>
           <div className="field"><label>Giorno</label><div className="date-add"><input type="date" value={date} onChange={e=>setDate(e.target.value)}/>{!editing&&<button type="button" className="btn btn-secondary" onClick={addDate}><Plus size={16}/> Aggiungi</button>}</div></div>
-          <div className="field"><label>Tipologie</label><div className="type-options">{types.map(([value,label])=><button type="button" key={value} className={"type-option "+(selected.includes(value)?"selected":"")} onClick={()=>toggleType(value)}>{label}</button>)}</div></div>
+          <div className="field"><label>Tipologie</label><div className="type-options">{types.map(([value,label])=><button type="button" key={value} aria-pressed={selected.includes(value)} className={"type-option "+(selected.includes(value)?"selected":"")} onClick={()=>toggleType(value)}>{label}</button>)}</div></div>
+          {selected.includes("lavorare")&&<div className="field"><label htmlFor="requested-shift">Turno da richiedere (obbligatorio)</label><select id="requested-shift" value={selectedShift} onChange={e=>setSelectedShift(e.target.value)}><option value="">Seleziona il turno</option>{shiftOptions.map(code=><option key={code} value={code}>{code}</option>)}</select><small className="muted">Il generatore cercherà di assegnare proprio questo turno nella data indicata.</small></div>}
           {!editing&&dates.length>0&&<div className="selected-dates"><strong>Giorni e richieste selezionati</strong>{dates.map(item=><div className="selected-date" key={item.date}><div><span>{formatDate(item.date)}</span><small>{item.types.map(typeLabel).join(" · ")}</small></div><button type="button" aria-label={"Rimuovi "+formatDate(item.date)} onClick={()=>setDates(current=>current.filter(x=>x.date!==item.date))}><X size={15}/></button></div>)}</div>}<div className="field"><label>Note</label><textarea rows={3} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Eventuali indicazioni..."/></div>
           {error&&<div className="error">{error}</div>}
           <button className="btn btn-primary" disabled={saving} onClick={saveDesiderata}>{saving?"Salvataggio...":editing?"Salva modifiche":"Invia desiderate"}</button>
