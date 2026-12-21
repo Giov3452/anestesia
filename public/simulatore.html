@@ -2321,10 +2321,11 @@ function showDebrief(){
   if(S.events.includes('Bradicardia vagale'))tips.push('Bradicardia da trazione viscerale o da pneumoperitoneo: chiedi al chirurgo di sospendere la manovra, atropina o efedrina se persiste, e rivedi il piano di anestesia.');
   if(S.events.includes('Fibrillazione atriale'))tips.push('Fibrillazione atriale ad alta risposta: cerca e correggi la causa (ipovolemia, ipossia, elettroliti, anestesia superficiale); controllo della frequenza con esmololo o amiodarone se emodinamicamente tollerata.');
   if(S.edema>0.15)tips.push('Sovraccarico di volume: oltre la normovolemia la gittata non aumenta più, mentre compaiono edema polmonare e diluizione dell\'emoglobina. Guida i boli con la risposta pressoria, non con un volume prefissato.');
-  if((S.abgN||0)===0&&['trauma','rsi','mh'].includes(S.sc.id))tips.push('Nessuna emogasanalisi eseguita: in questo scenario l\'EGA è lo strumento che guida ventilazione, rianimazione volemica e correzione acido-base.');
+  if((S.abgN||0)===0&&(['trauma','rsi'].includes(S.sc.id)||S.mhT>0||S.arrStartT>0))tips.push('Nessuna emogasanalisi eseguita: in questo scenario l\'EGA è lo strumento che guida ventilazione, rianimazione volemica e correzione acido-base.');
   if(S.events.includes('Iperkaliemia')||S.events.includes('Arresto da iperkaliemia'))tips.push('Iperkaliemia iatrogena: il cloruro di potassio non va mai dato in bolo. Si diluisce e si infonde al massimo a 10-20 mmol/h, con monitoraggio ECG e controlli seriati della kaliemia. In acuto: calcio cloruro per stabilizzare la membrana, poi insulina-glucosio e beta-2 agonisti per spostare il potassio nelle cellule.');
   if(S.kser<3.2)tips.push('Ipokaliemia non corretta: predispone ad aritmie e prolunga il blocco neuromuscolare. Nel paziente con vomito protratto si associa ad alcalosi metabolica ipocloremica e va corretta insieme al deficit di volume e di cloro.');
-  if(S.sc.t.full&&!S.ng)tips.push('Stomaco pieno senza sondino nasogastrico: nell\'occlusione intestinale la decompressione gastrica prima dell\'induzione riduce il rigurgito e migliora la capacità funzionale residua. Il sondino si aspira e si lascia in sede, aperto, durante l\'induzione.');
+  if(S.sc.id==='rsi'&&!S.ng)tips.push('Stomaco pieno senza sondino nasogastrico: nell\'occlusione intestinale la decompressione gastrica prima dell\'induzione riduce il rigurgito e migliora la capacità funzionale residua. Il sondino si aspira e si lascia in sede, aperto, durante l\'induzione.');
+  if(S.sc.id!=='rsi'&&(S.sc.t.full||0)>0.3&&!S.cric&&S.airway==='ett')tips.push('Paziente a stomaco non vuoto: l\'induzione a sequenza rapida con pressione cricoidea e senza ventilazione in maschera resta la condotta di riferimento. Il sondino nasogastrico non è necessario di routine fuori dall\'occlusione intestinale.');
   if(S.arrStartT>0&&S.firstCprD>10)tips.push('Compressioni toraciche avviate in ritardo: nelle linee guida AHA il riconoscimento dell\'arresto e l\'inizio delle compressioni devono stare entro 10 secondi. Ogni minuto di ritardo riduce la sopravvivenza.');
   if(S.arrStartT>0&&S.cprFrac<0.8)tips.push('Frazione di compressione '+Math.round(S.cprFrac*100)+'%: l\'obiettivo è almeno l\'80%. Le interruzioni (analisi del ritmo, intubazione, ricerca del polso, cambio dell\'operatore) vanno pianificate e tenute sotto i 10 secondi.');
   if(S.shockableSeen&&S.firstShockD>60)tips.push('Defibrillazione tardiva: nel ritmo defibrillabile lo shock è la terapia, e va erogato appena il ritmo è identificato. Si riprendono le compressioni immediatamente dopo, senza cercare il polso.');
@@ -2334,6 +2335,8 @@ function showDebrief(){
   if(S.badChecks>0)tips.push('Cicli di rianimazione irregolari: il ritmo si rivaluta ogni 2 minuti di compressioni, non più spesso.');
   if(S.arrStartT>0&&!S.causesSeen)tips.push('Cause reversibili mai passate in rassegna: le 5 H e le 5 T vanno cercate attivamente durante le compressioni, perché senza correggere la causa la ROSC non arriva o non dura.');
   if(S.roscT>0&&S.postRoscT>60&&S.postRoscOk/S.postRoscT<0.7)tips.push('Cure post-arresto subottimali: evita iperossia (SpO₂ 92-98%) e ipocapnia, mantieni MAP ≥ 65 mmHg e controlla la temperatura. La fase post-ROSC determina l\'esito neurologico quanto la rianimazione stessa.');
+  if(S.sc.t.mh && !S.sevoEver && !S.suxEver && !S.mhT)tips.push('Anamnesi familiare sospetta gestita con una tecnica priva di agenti trigger: nessun alogenato, nessuna succinilcolina. È la condotta corretta, e per questo la crisi non si è verificata. Da completare con la preparazione della sala (macchina lavata o filtri dedicati, vaporizzatori rimossi), dantrolene disponibile, monitoraggio della temperatura e dell\'EtCO₂, e indicazione allo studio della suscettibilità per il paziente e per la famiglia.');
+  if(S.sc.t.mh && (S.sevoEver||S.suxEver) && !S.mhT)tips.push('Agenti trigger somministrati nonostante l\'anamnesi familiare sospetta: questa volta la crisi non è comparsa, ma la scelta non era giustificata. Con un\'anamnesi del genere si conduce una tecnica trigger-free fino a prova contraria.');
   if(!tips.length)tips.push('Nessuna criticità maggiore registrata: parametri mantenuti entro intervalli accettabili.');
   const sb=score();
   const pct=sb.max? Math.round(sb.tot/sb.max*100):0;
@@ -2342,8 +2345,9 @@ function showDebrief(){
      '<div class="scorebox"><b>'+sb.tot+'</b><span>su '+sb.max+' punti · '+pct+'% · '+esc(giudizio)+
      (S.ended?' · caso concluso: '+esc(S.ended):' · caso ancora in corso')+'</span></div>'+
      '<h3 style="margin-top:12px;font-size:14px">Obiettivi</h3><table><tbody>'+
-     S.sc.goals.map(id=>'<tr><td>'+(S.goals[id]?'✔':'○')+' '+esc(GOAL[id].t)+'</td><td style="text-align:right">'+
+     S.sc.goals.filter(id=>applies(id)).map(id=>'<tr><td>'+(S.goals[id]?'✔':'○')+' '+esc(GOAL[id].t)+'</td><td style="text-align:right">'+
         (S.goals[id]?'+'+GOAL[id].p:'0')+'</td></tr>').join('')+
+     (S.sc.goals.some(id=>!applies(id))? '<tr><td class="note" colspan="2" style="padding-top:8px">Gli obiettivi legati a complicanze che non si sono verificate non compaiono e non sono conteggiati nel punteggio massimo.</td></tr>' : '')+
      Object.keys(S.pens).map(id=>'<tr><td style="color:#d8495f">✖ '+esc(PEN[id].t)+'</td><td style="text-align:right;color:#d8495f">'+PEN[id].p+'</td></tr>').join('')+
      '</tbody></table>'+
      '<h3 style="margin-top:12px;font-size:14px">Andamento</h3><table><tbody>'+
