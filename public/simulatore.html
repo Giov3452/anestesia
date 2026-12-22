@@ -249,6 +249,7 @@ footer{padding:14px;color:var(--dim);font-size:12.5px;border-top:1px solid var(-
         <button class="btn" data-proc="iv">Accesso venoso</button>
         <button class="btn" data-proc="preox">Preossigena 3′</button>
         <button class="btn" data-proc="aline">Linea arteriosa</button>
+        <button class="btn" data-proc="cvc">Catetere venoso centrale</button>
         <button class="btn" data-proc="abg">Emogasanalisi</button>
       <button class="btn" data-proc="labs">Emocromo e coagulazione</button>
         <button class="btn" data-proc="foley">Catetere vescicale</button>
@@ -415,7 +416,7 @@ footer{padding:14px;color:var(--dim);font-size:12.5px;border-top:1px solid var(-
 
 <footer>
   <strong>Strumento puramente didattico.</strong> Il modello farmacocinetico/fisiologico è semplificato e serve ad allenare il ragionamento clinico: non è un dispositivo medico, non sostituisce protocolli, linee guida o il giudizio clinico e non va usato per decisioni su pazienti reali. Dosi e risposte sono approssimazioni per un adulto tipo.
-  <span style="display:block;margin-top:6px;opacity:.75">Versione del 22 dicembre 2026 (trasferimento in terapia intensiva) &middot; se il debriefing o i comandi non corrispondono a quanto descritto, ricarica la pagina.</span>
+  <span style="display:block;margin-top:6px;opacity:.75">Versione del 22 dicembre 2026 (catetere venoso centrale) &middot; se il debriefing o i comandi non corrispondono a quanto descritto, ricarica la pagina.</span>
 </footer>
 
 <dialog id="dlg"><div id="dlgBody"></div><div style="margin-top:14px;text-align:right"><button class="btn p" id="dlgClose">Chiudi</button></div></dialog>
@@ -603,6 +604,8 @@ const GOAL={
    cond:S=>(S.bloodU+S.ffpU+S.pltU)>=3,test:S=>S.ica>=1.0},
  pltOk:{t:'Piastrine mantenute sopra 50.000',p:8,fin:1,cond:S=>S.bloodLoss>900,test:S=>S.plt>=50},
  diur:{t:'Diuresi monitorizzata con catetere vescicale',p:6,test:S=>S.foley},
+ cvcVaso:{t:'Accesso venoso centrale per i vasopressori e il monitoraggio del precarico',p:10,
+   cond:S=>S.vasoRunT>300||S.cvc,test:S=>S.cvc},
  icu:{t:'Trasferimento in terapia intensiva intubato e stabilizzato',p:12,fin:1,
    cond:S=>!!S.sc.t.toICU||S.mhT>0||S.arrStartT>0,
    test:S=>S.surgDone&&S.airway==='ett'&&!S.esoph&&S.map>=65&&S.spo2>=94&&S.hb>=8&&!S.arrest},
@@ -689,7 +692,7 @@ const SCEN = [
   labs:'Hb 10,2 · creatinina 1,3 · eGFR 42 · piastrine 212.000 · INR 1,2 · ECG: fibrillazione atriale 88/min, ipertrofia ventricolare sinistra.',
   base:{hr:88,sbp:142,dbp:70,rr:16,temp:36.0},
   t:{frc:.8,shunt:.06,vasoRes:.35,bronch:0,full:0,grade:2,bvm:.4,bleed:.25,af:1,fixedSV:1,vol0:0.95,reqLevel:10,hr0:82,k0:3.9,hco3:23,nxContra:'la doppia antiaggregazione con clopidogrel assunto fino a ieri',plt0:212,fib0:3.4,fact0:0.64,wbc0:8.2},
-  goals:[...GBASE,'invas','titr','tachyAvoid','nxAvoid','diur','antibio'], limit:50,
+  goals:[...GBASE,'invas','titr','tachyAvoid','nxAvoid','diur','antibio','cvcVaso'], limit:50,
   surg:[[0,5],[5,6],[20,4]],
   note:'Stenosi aortica: gittata relativamente fissa, mal tollera vasodilatazione e tachicardia. Dosi ridotte e titolate. Rivedi la terapia antitrombotica prima di scegliere la tecnica: il blocco della fascia iliaca resta utile come analgesia.'},
 
@@ -731,7 +734,7 @@ const SCEN = [
   labs:'Hb 8,1 · lattati 5,6 · pH 7,24 · BE −8 · ECG: tachicardia sinusale 128/min.',
   base:{hr:128,sbp:92,dbp:54,rr:26,temp:35.4},
   t:{frc:.8,shunt:.08,vasoRes:.3,bronch:0,full:1,grade:3,bvm:.5,bleed:1.4,hbLow:1,vol0:0.65,reqLevel:6,hr0:86,toICU:1,k0:4.4,hco3:19.5,plt0:175,fib0:1.6,fact0:0.70,wbc0:14.8},
-  goals:[...GTRAUMA.filter(x=>x!=='emerge'),'rsi','permissive','hemo','hbTarget','ega','coagTest','ratio','fibOk','caOk','pltOk','icu','diur','noOver'], limit:45,
+  goals:[...GTRAUMA.filter(x=>x!=='emerge'),'rsi','permissive','hemo','hbTarget','ega','coagTest','ratio','fibOk','caOk','pltOk','icu','diur','noOver','cvcVaso'], limit:45,
   surg:[[0,8],[2,8],[25,5]],
   note:'Shock emorragico: l\'induzione va fatta a dosi molto ridotte e con rianimazione volemica in corso.'},
 
@@ -742,7 +745,7 @@ const SCEN = [
   base:{hr:72,sbp:148,dbp:84,rr:14,temp:36.4},
   t:{frc:.85,shunt:.04,vasoRes:.75,bronch:0,full:0,grade:2,bvm:.2,bleed:.15,vol0:0.95,reqLevel:6,hr0:70,
      k0:4.2,arrestAt:5,arrestRhythm:'vf',arrestCause:'coronarica',toICU:1,plt0:228,fib0:3.1,fact0:1,wbc0:7.9},
-  goals:[...GBASE,'invas','antibio','diur','icu'], limit:50,
+  goals:[...GBASE,'invas','antibio','diur','icu','cvcVaso'], limit:50,
   surg:[[0,7],[4,8],[15,6],[25,4]],
   note:'Cardiopatico ischemico per chirurgia addominale maggiore. Quello che compare sul monitor va letto per quello che è: non dare per scontato che un tracciato anomalo sia un artefatto.'}
 ];
@@ -778,7 +781,7 @@ function newState(sc){
     bis:95, tof:100,
     cp:{}, ce:{}, anaphPending:0, mhClock:0, lowMapT:0,
     inf:normInf(null),
-    nx:null, blocks:[], laMg:0, last:0, lastShown:0, qrs:0, seiz:0, lipidMl:0, icuDone:0, acc:1, edema:0, do2:1, o2debt:0, bloodU:0,
+    nx:null, blocks:[], laMg:0, last:0, lastShown:0, qrs:0, seiz:0, lipidMl:0, icuDone:0, cvc:0, cvcT:0, cvcPtx:0, vasoPeriphT:0, vasoRunT:0, acc:1, edema:0, do2:1, o2debt:0, bloodU:0,
     ltd:false, delivered:false, atonia:0, fhr:145, apgar:null, uterShown:0,
     fluidTotal:0, bloodLoss:0, maxBlock:99,
     goals:{}, pens:{}, ended:null, limit:sc.limit||45,
@@ -1317,17 +1320,35 @@ function step(dt){ // dt in secondi di tempo simulato
     if(S.oligT===0) S.msgShown.olig=0;
   }
 
+  // ---- accesso per i vasopressori
+  const vasoRun = ['nor','adr','avp','phen'].some(k=>S.inf[k]&&S.inf[k].v>0);
+  if(vasoRun && !S.arrest){ S.vasoRunT=(S.vasoRunT||0)+dt;
+    if(!S.cvc){ S.vasoPeriphT=(S.vasoPeriphT||0)+dt;
+      if(S.vasoPeriphT>300 && !S.msgShown.vasoPer){ S.msgShown.vasoPer=1;
+        log('Vasopressori in infusione continua da oltre 5 minuti su una vena periferica: rischio di stravaso e necrosi, e dose che arriva in modo irregolare. Posiziona un catetere venoso centrale.','ev'); } } }
+
   // ---- temperatura
   const anesthT = S.bis<75 || (S.nx && S.nx.dens>0.3);
-  let tT = S.sc.base.temp - (anesthT ? (S.surgOn?1.9:0.8) : 0) + (S.mhOn?6*S.mhOn:0);
-  tT -= Math.min(0.6, S.fluidTotal/8000) * (S.warmer?0.25:1);
-  if(S.warmer) tT = Math.min(S.sc.base.temp+0.3, tT+1.9);
+  // punto di regolazione termica del paziente: la temperatura di arrivo e' un deficit
+  // accumulato (esposizione, emorragia, ambiente), non un termostato spostato.
+  const normT = S.sc.t.tempSet || 36.9;
+  // ridistribuzione ed esposizione chirurgica: il riscaldamento attivo le contrasta in buona parte
+  const expo = (anesthT ? (S.surgOn?1.9:0.8) : 0) * (S.warmer?0.55:1);
+  const coldFl = Math.min(0.6, S.fluidTotal/8000) * (S.warmer?0.2:1);
+  // senza riscaldamento attivo il deficit di partenza non si recupera; con il riscaldamento
+  // l'equilibrio torna verso la normotermia, al netto delle perdite.
+  let tT = (S.warmer ? normT+0.2 : Math.min(S.sc.base.temp, normT)) - expo - coldFl
+         + (S.mhOn?6*S.mhOn:0);
   if(S.mhOn) S.mhOn = clamp(S.mhOn + dt/60*(eff('dantro')>0.6? -0.25 : (S.sevo>0?0.12:0.04)),0,1.6);
-  S.temp += (tT-S.temp)*clamp(dt/(S.mhOn?240:900),0,1);
+  const tauT = S.mhOn?240 : (tT>S.temp ? (S.warmer?1800:3600) : 900);
+  S.temp += (tT-S.temp)*clamp(dt/tauT,0,1);
   if(S.temp>S.sc_stats.maxTemp)S.sc_stats.maxTemp=S.temp;
   if(S.temp<S.sc_stats.minTemp)S.sc_stats.minTemp=S.temp;
   if(S.temp<35.5 && !S.msgShown.hypoT){ S.msgShown.hypoT=1;
-    log('Ipotermia: temperatura centrale '+S.temp.toFixed(1)+' °C. Attiva il riscaldamento attivo.','ev'); }
+    log('Ipotermia: temperatura centrale '+S.temp.toFixed(1)+' °C. Attiva il riscaldamento attivo'
+      +(S.fluidTotal>500?' e riscalda i fluidi: l\'infusione a temperatura ambiente raffredda il paziente.':'.'),'ev'); }
+  if(S.temp>=36 && S.msgShown.hypoT && !S.msgShown.hypoTok){ S.msgShown.hypoTok=1;
+    log('Normotermia recuperata: temperatura centrale '+S.temp.toFixed(1)+' °C.','ok'); }
   if(S.temp<36 && S.bis>70 && !S.arrest){ S.shiver=clamp(S.shiver+dtm*0.5,0,1);
     if(S.shiver>0.4 && !S.msgShown.shiver){ S.msgShown.shiver=1;
       log('Brivido post-operatorio: consumo di ossigeno e produzione di CO₂ aumentati.','ev'); } }
@@ -1474,6 +1495,15 @@ function satToPaO2(sat){
   return (lo+hi)/2;
 }
 /* ---- emostasi: piastrine, fibrinogeno, attivita' dei fattori, calcio ionizzato ---- */
+function cvp(){
+  // stima della pressione venosa centrale: precarico, sovraccarico, pressione intratoracica
+  let v = 1 + (S.volume-0.75)*26 + (S.edema||0)*22;
+  if(S.cvcPtx) v += 7;                                  // pneumotorace iatrogeno
+  if(S.vent==='cmv'||S.vent==='manual') v += 2.5;        // ventilazione a pressione positiva
+  if(S.sc.t.preg && !S.delivered && !S.ltd) v -= 2;      // compressione aortocavale
+  if(S.arrest) v = 14 + Math.random()*2;
+  return clamp(v, 0, 30);
+}
 function coagQ(){            // 1 = emostasi efficiente, 0 = coagulopatia conclamata
   const ab=acidBase();
   return clamp( clamp((S.plt-40)/110,0,1)*0.28
@@ -1685,6 +1715,30 @@ const PROC={
    const frcP=(S.sc.t.frc||1)*(1+(S.ng&&(S.sc.t.full||0)>0.5?0.18:0))*(1-0.3*S.broncho);
    S.o2max=(0.6+6.4)*frcP; S.o2store=S.o2max*0.95; S.spo2=Math.min(100,S.spo2+3);
    log('Preossigenazione 3 minuti con O₂ 100% a tenuta di maschera.','ok'); S.t+=180; S.preox=1; },
+ cvc(){
+   if(S.cvc) return log('Catetere venoso centrale gia\' in sede.');
+   if(!S.iv && !S.arrest) return log('Prima un accesso venoso periferico: il centrale non si posiziona a mani vuote su un paziente sveglio e non monitorizzato.','ev');
+   const sveglio = S.bis>70 && !S.nx;
+   S.cvc=1; S.cvcT=S.t;
+   // tempo di procedura: incannulazione ecoguidata, dilatazione, fissaggio, controllo
+   S.t += S.arrest? 120 : 240;
+   log('Catetere venoso centrale in giugulare interna destra, sotto guida ecografica'
+     + (sveglio?', con anestesia locale e paziente in leggero Trendelenburg':'')
+     + ': tre lumi, pressione venosa centrale disponibile sul monitor, via sicura per vasopressori e infusione rapida.','ok');
+   if(S.arrest) log('Il posizionamento in corso di arresto non deve interrompere le compressioni: se serve un accesso subito, l\'intraosseo e\' piu\' rapido.','ev');
+   // complicanze: rare sotto guida ecografica, piu' probabili in urgenza e in ipovolemia
+   const rischio = 0.06 + (S.arrest?0.10:0) + (S.volume<0.75?0.05:0) + (S.sc.t.full?0.02:0);
+   const r = Math.random();
+   if(r < rischio*0.45){
+     S.cvcPtx=1; S.shunt=(S.shunt||0)+0.06; S.frc=Math.max(0.5,(S.frc||1)-0.15);
+     S.events.push('Pneumotorace da incannulazione');
+     log('Complicanza: pneumotorace apicale destro da puntura. Murmure ridotto all\'apice, compliance peggiorata, shunt in aumento. Valuta il drenaggio e controlla la saturazione.','ev');
+   } else if(r < rischio){
+     log('Puntura arteriosa carotidea durante la ricerca della vena: ago rimosso e compressione per 5 minuti. Nessun dilatatore introdotto, nessun danno maggiore.','ev');
+     S.t += 300;
+   }
+   renderNums();
+ },
  aline(){ if(S.aline)return; S.aline=true; S.alineT=S.t; log('Linea arteriosa radiale posizionata: pressione invasiva disponibile.','ok'); },
  abg(){
    if(!S.aline){ log('Puntura dell\'arteria radiale per emogasanalisi.'); S.t+=60; }
@@ -2021,6 +2075,9 @@ const NUMS=[
  {k:'blk',l:'Blocco',u:'',c:'#7fe3c0',f:s=>s.nx?derm(s.nx.level):'—',sub:s=>s.nx?Math.round(s.nx.dens*100)+'%':'',when:s=>!!s.nx},
  {k:'temp',l:'T °C',u:'',c:'#ffa36b',f:s=>s.temp.toFixed(1),al:s=>s.temp>38.2||s.temp<35.5,
    sub:s=>s.warmer?'risc. attivo':''},
+ {k:'pvc',l:'PVC',u:'mmHg',c:'#8fd3ff',f:s=>Math.round(cvp()),
+   sub:s=>{const v=cvp(); return v<2?'precarico basso':(v>14?'precarico elevato':'');},
+   al:s=>{const v=cvp(); return v<1||v>16;},when:s=>!!s.cvc},
  {k:'ur',l:'Diuresi',u:'ml',c:'#ffd77f',f:s=>Math.round(s.urine),
    sub:s=>s.urineRate.toFixed(1).replace('.',',')+' ml/kg/h',al:s=>s.urineRate<0.5,when:s=>s.foley}
 ];
@@ -2322,6 +2379,7 @@ function showDebrief(){
     ...(S.laMg>0? [['Anestetico locale totale',(S.laMg/S.sc.wt).toFixed(1).replace('.',',')+' mg/kg ('+Math.round(S.laMg)+' mg)']] : []),
     ...(S.lipidMl>0? [['Emulsione lipidica',Math.round(S.lipidMl)+' ml ('+(S.lipidMl/S.sc.wt).toFixed(1).replace('.',',')+' ml/kg, massimo 12)']] : []),
     ...((S.bloodU+S.ffpU+S.pltU)>0? [['Emoderivati trasfusi',S.bloodU+' emazie · '+S.ffpU+' plasma · '+S.pltU+' piastrine'+(S.fibG>0?' · fibrinogeno '+S.fibG+' g':'')]] : []),
+    ...(S.cvc? [['Accesso venoso centrale','giugulare interna destra'+(S.cvcPtx?' · complicato da pneumotorace':'')+' · PVC finale '+Math.round(cvp())+' mmHg']] : []),
     ...(S.labN>0? [['Emocromo e coagulazione',S.labN+' controllo/i · PLT '+Math.round(S.plt)+' · INR '+inrOf().toFixed(2).replace('.',',')+' · fibrinogeno '+S.fib.toFixed(1).replace('.',',')+' g/l']] : []),
     ...(S.sc.t.fetal? [['Apgar al 1° minuto',S.apgar!=null? S.apgar+'/10' : 'non registrato']] : []),
     ['Eventi critici',(S.events.length?[...new Set(S.events)].join(', '):'nessuno')]
@@ -2361,6 +2419,9 @@ function showDebrief(){
   if(S.roscT>0&&S.postRoscT>60&&S.postRoscOk/S.postRoscT<0.7)tips.push('Cure post-arresto subottimali: evita iperossia (SpO₂ 92-98%) e ipocapnia, mantieni MAP ≥ 65 mmHg e controlla la temperatura. La fase post-ROSC determina l\'esito neurologico quanto la rianimazione stessa.');
   if(S.sc.t.mh && !S.sevoEver && !S.suxEver && !S.mhT)tips.push('Anamnesi familiare sospetta gestita con una tecnica priva di agenti trigger: nessun alogenato, nessuna succinilcolina. È la condotta corretta, e per questo la crisi non si è verificata. Da completare con la preparazione della sala (macchina lavata o filtri dedicati, vaporizzatori rimossi), dantrolene disponibile, monitoraggio della temperatura e dell\'EtCO₂, e indicazione allo studio della suscettibilità per il paziente e per la famiglia.');
   if(S.sc.t.mh && (S.sevoEver||S.suxEver) && !S.mhT)tips.push('Agenti trigger somministrati nonostante l\'anamnesi familiare sospetta: questa volta la crisi non è comparsa, ma la scelta non era giustificata. Con un\'anamnesi del genere si conduce una tecnica trigger-free fino a prova contraria.');
+  if(S.vasoPeriphT>600&&!S.cvc)tips.push('Vasopressori mantenuti a lungo su una vena periferica: oltre al rischio di stravaso, la risposta pressoria è irregolare perché il farmaco arriva a bolo. In una rianimazione che richiede noradrenalina continuativa il catetere venoso centrale va posizionato, e dà anche la pressione venosa centrale per guidare il riempimento.');
+  if(S.cvcPtx)tips.push('Pneumotorace da incannulazione giugulare: va sospettato davanti a desaturazione, aumento delle pressioni di picco e murmure ridotto dopo la procedura. La guida ecografica lo rende raro ma non impossibile; il controllo post-procedura, ecografico o radiologico, fa parte della manovra.');
+  if(S.sc_stats.minTemp<35.5&&!S.warmer)tips.push('Ipotermia perioperatoria mai contrastata: il riscaldamento ad aria forzata e il riscaldatore dei fluidi vanno accesi prima che la temperatura scenda, non dopo. L\'ipotermia peggiora la coagulazione, aumenta il sanguinamento e il consumo di ossigeno al risveglio con il brivido.');
   if(!tips.length)tips.push('Nessuna criticità maggiore registrata: parametri mantenuti entro intervalli accettabili.');
   const sb=score();
   const pct=sb.max? Math.round(sb.tot/sb.max*100):0;
@@ -2477,7 +2538,9 @@ function exam(kind){
       </tbody></table>`);
   }
   if(kind==='ausc') dlg(`<h3>Esame obiettivo toracico</h3><p>${esc(sc.ausc)}</p>`+
-     (S.broncho>.3?'<p><b>Attualmente:</b> sibili espiratori diffusi, espirio prolungato.</p>':''));
+     (S.broncho>.3?'<p><b>Attualmente:</b> sibili espiratori diffusi, espirio prolungato.</p>':'')+
+     (S.cvcPtx?'<p><b>Attualmente:</b> murmure nettamente ridotto all\'apice destro, iperfonesi alla percussione: quadro compatibile con pneumotorace dopo l\'incannulazione giugulare.</p>':'')+
+     (S.mainstem?'<p><b>Attualmente:</b> murmure assente a sinistra: verifica la profondita\' del tubo.</p>':''));
   if(kind==='labs') dlg(`<h3>Esami ed ECG</h3><p>${esc(sc.labs)}</p><p class="note">Hb attuale stimata: ${S.hb.toFixed(1)} g/dl.</p>`);
 }
 
