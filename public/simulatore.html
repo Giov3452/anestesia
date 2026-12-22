@@ -365,6 +365,7 @@ footer{padding:14px;color:var(--dim);font-size:12.5px;border-top:1px solid var(-
     <div class="rowb">
       <button class="btn" data-proc="surgstart">Inizio intervento</button>
       <button class="btn" data-proc="surgend">Fine intervento</button>
+      <button class="btn" data-proc="toicu">Trasferisci in terapia intensiva</button>
       <button class="btn" data-proc="endcase">Concludi il caso</button>
     </div>
     <div class="slider"><label for="stim">Stimolo</label><input type="range" id="stim" min="0" max="10" step="1" value="0"><b id="stimV">0</b></div>
@@ -414,7 +415,7 @@ footer{padding:14px;color:var(--dim);font-size:12.5px;border-top:1px solid var(-
 
 <footer>
   <strong>Strumento puramente didattico.</strong> Il modello farmacocinetico/fisiologico è semplificato e serve ad allenare il ragionamento clinico: non è un dispositivo medico, non sostituisce protocolli, linee guida o il giudizio clinico e non va usato per decisioni su pazienti reali. Dosi e risposte sono approssimazioni per un adulto tipo.
-  <span style="display:block;margin-top:6px;opacity:.75">Versione del 22 dicembre 2026 &middot; se il debriefing o i comandi non corrispondono a quanto descritto, ricarica la pagina.</span>
+  <span style="display:block;margin-top:6px;opacity:.75">Versione del 22 dicembre 2026 (trasferimento in terapia intensiva) &middot; se il debriefing o i comandi non corrispondono a quanto descritto, ricarica la pagina.</span>
 </footer>
 
 <dialog id="dlg"><div id="dlgBody"></div><div style="margin-top:14px;text-align:right"><button class="btn p" id="dlgClose">Chiudi</button></div></dialog>
@@ -555,7 +556,7 @@ const GOAL={
  normot:{t:'Normotermia mantenuta (T ≥ 35,5 °C)',p:8,fin:1,test:S=>S.sc_stats.minTemp>=35.5},
  depth:{t:'Nessun segno di awareness',p:10,fin:1,test:S=>S.sc_stats.aware<5},
  surgery:{t:'Intervento portato a termine',p:18,fin:1,test:S=>S.surgDone},
- emerge:{t:'Risveglio in sicurezza: TOF ≥ 90% e paziente sveglio',p:10,fin:1,
+ emerge:{t:'Risveglio in sicurezza: TOF ≥ 90% e paziente sveglio',p:10,fin:1,cond:S=>!S.icuDone,
    test:S=>S.extubated&&S.tofAtExt>=90&&S.bisAtExt>=70},
 
  /* --- obiettivi specifici di scenario --- */
@@ -603,6 +604,7 @@ const GOAL={
  pltOk:{t:'Piastrine mantenute sopra 50.000',p:8,fin:1,cond:S=>S.bloodLoss>900,test:S=>S.plt>=50},
  diur:{t:'Diuresi monitorizzata con catetere vescicale',p:6,test:S=>S.foley},
  icu:{t:'Trasferimento in terapia intensiva intubato e stabilizzato',p:12,fin:1,
+   cond:S=>!!S.sc.t.toICU||S.mhT>0||S.arrStartT>0,
    test:S=>S.surgDone&&S.airway==='ett'&&!S.esoph&&S.map>=65&&S.spo2>=94&&S.hb>=8&&!S.arrest},
  aclsCpr:{t:'Compressioni toraciche avviate entro 10 secondi dal riconoscimento',p:12,
    cond:S=>S.arrStartT>0,test:S=>S.firstCprD>=0&&S.firstCprD<=10},
@@ -708,7 +710,7 @@ const SCEN = [
   labs:'GB 15.200 con neutrofilia · PCR 78 mg/l · Hb 15,1 · elettroliti e creatinina nella norma · coagulazione nei limiti · ECG: tachicardia sinusale 96/min.',
   base:{hr:96,sbp:126,dbp:72,rr:17,temp:37.4},
   t:{frc:1,shunt:.02,vasoRes:1,bronch:0,full:.45,grade:1,bvm:0,bleed:.05,mh:1,reqLevel:14,hr0:88,plt0:268,fib0:3.9,fact0:1,wbc0:15.2},
-  goals:[...GBASE,'rsi','antibio','mhFree','co2','mhStop','mhTx','mhVent'], limit:45,
+  goals:[...GBASE,'rsi','antibio','mhFree','co2','mhStop','mhTx','mhVent','icu'], limit:45,
   surg:[[0,5],[3,7],[14,5],[26,4]],
   note:'Laparoscopia in urgenza: l\'anestesia generale e\' necessaria e lo stomaco non e\' vuoto. Anamnesi familiare sospetta: valuta quali agenti sono pericolosi e come condurre l\'anestesia.'},
 
@@ -740,7 +742,7 @@ const SCEN = [
   base:{hr:72,sbp:148,dbp:84,rr:14,temp:36.4},
   t:{frc:.85,shunt:.04,vasoRes:.75,bronch:0,full:0,grade:2,bvm:.2,bleed:.15,vol0:0.95,reqLevel:6,hr0:70,
      k0:4.2,arrestAt:5,arrestRhythm:'vf',arrestCause:'coronarica',toICU:1,plt0:228,fib0:3.1,fact0:1,wbc0:7.9},
-  goals:[...GBASE,'invas','antibio','diur'], limit:50,
+  goals:[...GBASE,'invas','antibio','diur','icu'], limit:50,
   surg:[[0,7],[4,8],[15,6],[25,4]],
   note:'Cardiopatico ischemico per chirurgia addominale maggiore. Quello che compare sul monitor va letto per quello che è: non dare per scontato che un tracciato anomalo sia un artefatto.'}
 ];
@@ -776,7 +778,7 @@ function newState(sc){
     bis:95, tof:100,
     cp:{}, ce:{}, anaphPending:0, mhClock:0, lowMapT:0,
     inf:normInf(null),
-    nx:null, blocks:[], laMg:0, last:0, lastShown:0, qrs:0, seiz:0, lipidMl:0, acc:1, edema:0, do2:1, o2debt:0, bloodU:0,
+    nx:null, blocks:[], laMg:0, last:0, lastShown:0, qrs:0, seiz:0, lipidMl:0, icuDone:0, acc:1, edema:0, do2:1, o2debt:0, bloodU:0,
     ltd:false, delivered:false, atonia:0, fhr:145, apgar:null, uterShown:0,
     fluidTotal:0, bloodLoss:0, maxBlock:99,
     goals:{}, pens:{}, ended:null, limit:sc.limit||45,
@@ -1610,7 +1612,7 @@ function score(){
   for(const id in S.pens) lost+=PEN[id].p;
   return {tot:Math.max(0,got+lost),got,lost,max};
 }
-function award(id){ if(S.goals[id])return; S.goals[id]=S.t;
+function award(id){ if(S.goals[id])return; S.goals[id]=Math.max(S.t,0.01);
   log('Obiettivo raggiunto: '+GOAL[id].t+' (+'+GOAL[id].p+')','ok'); goalsDirty=1; }
 function penal(id){ if(!S||S.pens[id])return; S.pens[id]=S.t;
   log('Penalità: '+PEN[id].t+' ('+PEN[id].p+')','ev'); goalsDirty=1; }
@@ -1661,14 +1663,14 @@ function evalGoals(dt){
     endCase('caso completato');
   if(T.toICU && S.surgDone && !S.arrest && S.airway==='ett' && S.t-S.surgDoneT>180
      && S.map>=65 && S.spo2>=94)
-    endCase('paziente trasferito in terapia intensiva');
+  { S.icuDone=1; endCase('paziente trasferito in terapia intensiva'); }
 }
 function endCase(reason){
   if(!S||S.ended) return;
   S.ended=reason; playing=false;
   $('btnPlay').textContent='▶ Avvia'; $('btnPlay').classList.remove('on'); $('btnPlay2').textContent='▶';
   for(const id of S.sc.goals){ const g=GOAL[id];
-    if(g.fin && !S.goals[id] && applies(id)){ try{ if(g.test(S)) S.goals[id]=S.t; }catch(e){} } }
+    if(g.fin && !S.goals[id] && applies(id)){ try{ if(g.test(S)) S.goals[id]=Math.max(S.t,0.01); }catch(e){} } }
   const sc=score();
   log(`Caso concluso (${reason}) — punteggio ${sc.tot} su ${sc.max}.`, sc.tot>=sc.max*0.7?'ok':'ev');
   goalsDirty=1; renderGoals(); showDebrief();
@@ -1752,6 +1754,25 @@ const PROC={
    S.extubated=true; S.tofAtExt=S.tof; S.bisAtExt=S.bis;
    S.airway='none'; S.vent='spont'; S.manualHold=false; S.confirmed=false; setVentBtns();
    log('Paziente estubato.','ok'); },
+ toicu(){
+   if(S.ended) return log('Il caso è già concluso.');
+   if(S.arrest) return log('Non si trasferisce un paziente in arresto: la rianimazione prosegue qui e il trasporto si organizza solo dopo la ripresa del circolo.','ev');
+   if(!S.surgDone) return log('Intervento non ancora terminato: il trasferimento si organizza a chirurgia conclusa.','ev');
+   if(S.airway!=='ett'||S.esoph) return log('Trasferimento in terapia intensiva senza via aerea sicura: il paziente si trasporta intubato, con posizione confermata, ventilato e sedato.','ev');
+   const indicato = !!S.sc.t.toICU || S.mhT>0 || S.arrStartT>0 || S.last>0.3 || S.events.includes('Anafilassi') || S.events.includes('Spinale totale');
+   const prob=[];
+   if(S.map<65) prob.push('pressione arteriosa media '+Math.round(S.map)+' mmHg, obiettivo \u2265 65');
+   if(S.spo2<94) prob.push('SpO\u2082 '+Math.round(S.spo2)+'%, obiettivo \u2265 94');
+   if(S.hb<8) prob.push('emoglobina '+S.hb.toFixed(1).replace('.',',')+' g/dl, obiettivo \u2265 8');
+   if(S.temp<35.5) prob.push('temperatura '+S.temp.toFixed(1).replace('.',',')+' \u00b0C: il trasporto raffredda ancora');
+   if(S.paco2>55) prob.push('PaCO\u2082 '+Math.round(S.paco2)+' mmHg: adegua la ventilazione prima di muoverlo');
+   if(S.bis>60) prob.push('BIS '+Math.round(S.bis)+': sedazione insufficiente per il trasporto di un paziente intubato');
+   if(!indicato) log('Trasferimento in terapia intensiva in un caso che non lo richiedeva: con un decorso regolare si estuba in sala e si sorveglia in recovery room. Un posto letto intensivo non è una misura prudenziale a costo zero.','ev');
+   if(prob.length) log('Trasferimento avviato con il paziente non stabilizzato: '+prob.join('; ')+'. Il trasporto è il momento di rischio maggiore: si stabilizza prima di muoversi.','ev');
+   else log('Paziente consegnato alla terapia intensiva intubato, ventilato, sedato e stabilizzato. Consegna completa: diagnosi, procedure eseguite, emoderivati, farmaci in corso e problemi aperti.','ok');
+   S.icuDone=1; S.events.push('Trasferimento in terapia intensiva');
+   endCase('paziente trasferito in terapia intensiva');
+ },
  endcase(){ if(S.ended) return log('Il caso è già concluso.'); endCase('concluso dall\'operatore'); },
  cpr(){
    S.cpr=!S.cpr;
